@@ -1,6 +1,19 @@
 # Deploy e ambientes
 
-Este runbook descreve o deploy futuro da demonstração. Provisionamento, aplicação de migrations e publicação precisam de autorização própria. Confirme que o uso é pessoal ou não comercial para a Vercel Hobby e verifique se há dados legados antes de criar o banco de demonstração.
+## Produção atual
+
+Estado verificado em 29/11/2026. Confirme os commits ativos nos painéis antes de operar.
+
+| Recurso | Estado |
+| --- | --- |
+| Web | [orbit-estudos.vercel.app](https://orbit-estudos.vercel.app), na Vercel |
+| API | [orbit-api no Render](https://dashboard.render.com/web/srv-dc659ih5efls73aie5ig), plano Free em Virginia, com deploy automático desligado |
+| Banco | Neon, banco `orbit_render` com credencial de runtime restrita |
+| Revisão pública | `ea0aeff`, preservada em `deploy/orbit-production-ea0aeff` |
+
+A revisão pública usa o fluxo de contas anterior. A `main` usa Clerk e migrations próprias. A Vercel atualmente ignora builds de produção sem a rota antiga `/api/orbit/[...endpoint]`. Antes de promover Clerk, valide uma origem candidata com banco isolado e planeje a alteração dessa regra. O [healthcheck público atual](https://orbit-estudos.vercel.app/api/orbit/health) verifica a integração da revisão em produção.
+
+As etapas abaixo descrevem a publicação de uma candidata. Confirme o uso pessoal ou não comercial para a Vercel Hobby e verifique a existência de dados legados antes de preparar o banco.
 
 ## Ambientes e ordem de publicação
 
@@ -50,7 +63,7 @@ As dependências de desenvolvimento são necessárias para compilar a API. O bui
 
 - Configure o preset Next.js, Root Directory `apps/web` e Node 24.x.
 - Habilite **Include source files outside of the Root Directory in the Build Step**. Mantenha a detecção do workspace e do lockfile npm da raiz. Use o build padrão do Next.js para a web e deixe a saída automática.
-- A demonstração dispensa variáveis de integração. Quando a web passar a usar a API, `NEXT_PUBLIC_API_URL` conterá somente a URL HTTPS base, por exemplo `https://orbit-api.onrender.com/api/v1`. Mantenha credenciais de banco e variáveis da API fora do projeto Vercel.
+- Para a candidata com Clerk, configure `API_URL` como URL HTTPS base da API, incluindo `/api/v1`. Configure as chaves do Clerk e a origem conforme [Autenticação](AUTHENTICATION.md). Cadastre as credenciais do banco apenas no Render.
 
 [Monorepos da Vercel](https://vercel.com/docs/monorepos/monorepo-faq) · [Node.js](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) · [Termos do Hobby](https://vercel.com/legal/terms)
 
