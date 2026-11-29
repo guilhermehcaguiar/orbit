@@ -3,9 +3,7 @@
 **Seu foco em órbita.**
 
 Plataforma acadêmica para organizar disciplinas, tarefas, provas, horários e
-sessões de foco. O workspace tem modo visitante, com dados no navegador, e
-modo com conta, com dados sincronizados pelo PostgreSQL. Registros do visitante
-podem ser importados pela própria conta em Configurações.
+sessões de foco. O workspace exige conta e sincroniza os registros pelo PostgreSQL. Registros anteriores do navegador podem ser importados em Configurações.
 
 ## Requisitos
 
@@ -98,7 +96,7 @@ Os arquivos em `starter/` não participam do workspace ativo.
 | `npm run test` | Executa o runner nativo do Node.js nos aplicativos |
 
 O CI executa os gates a cada PR e inclui testes de integração com PostgreSQL
-e testes Playwright do visitante, da conta e do planejador. Consulte
+e testes Playwright do acesso, da conta e do planejador. Consulte
 [a estratégia de testes](docs/TESTING.md) para executar as suites localmente.
 
 Para iniciar os builds de produção:

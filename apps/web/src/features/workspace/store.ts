@@ -10,11 +10,8 @@ export type { Entry, EntryKind, Focus, Subject, Workspace } from '@orbit/contrac
 
 const key = 'orbit.workspace.v1';
 const initial = emptyWorkspace();
-let localSnapshot = initial;
-let rawSnapshot: string | null = null;
-let memoryOnly = false;
 
-type Connection = { status: 'loading' | 'guest' | 'unavailable' } | { status: 'member'; account: Account };
+type Connection = { status: 'loading' | 'signed-out' | 'unavailable' } | { status: 'member'; account: Account };
 type SyncStatus = 'idle' | 'saving' | 'error' | 'conflict' | 'recovering' | 'invalid-draft' | 'expired';
 const loading = { status: 'loading' } as const;
 let connection: Connection = loading;
@@ -35,23 +32,17 @@ function publish() {
 }
 
 function readLocalWorkspace() {
-  if (memoryOnly) return localSnapshot;
   try {
     const raw = localStorage.getItem(key);
-    if (raw === rawSnapshot) return localSnapshot;
-    const saved: Partial<Workspace> | null = raw ? JSON.parse(raw) : null;
-    const result = workspaceSchema.safeParse({ ...initial, ...saved });
-    localSnapshot = result.success ? result.data : initial;
-    rawSnapshot = raw;
+    const result = workspaceSchema.safeParse({ ...initial, ...(raw ? JSON.parse(raw) : null) });
+    return result.success ? result.data : initial;
   } catch {
-    return localSnapshot;
+    return initial;
   }
-  return localSnapshot;
 }
 
 function readWorkspace() {
-  if (connection.status === 'member') return memberSnapshot;
-  return connection.status === 'guest' ? readLocalWorkspace() : initial;
+  return connection.status === 'member' ? memberSnapshot : initial;
 }
 
 function subscribe(listener: () => void) {
@@ -78,12 +69,8 @@ export function useSyncStatus() {
   return useSyncExternalStore(subscribe, () => syncStatus, () => 'idle' as const);
 }
 
-export function useMemoryOnly() {
-  return useSyncExternalStore(subscribe, () => connection.status === 'guest' && memoryOnly, () => false);
-}
-
 export function connectWorkspace() {
-  if (connectionRequest || connection.status === 'member' || connection.status === 'guest') return;
+  if (connectionRequest || connection.status === 'member') return;
   connection = loading;
   publish();
   connectionRequest = (async () => {
@@ -99,7 +86,7 @@ export function connectWorkspace() {
       writer = crypto.randomUUID();
       connection = { status: 'member', account };
     } catch (error) {
-      connection = { status: error instanceof ApiError && error.status === 401 ? 'guest' : 'unavailable' };
+      connection = { status: error instanceof ApiError && error.status === 401 ? 'signed-out' : 'unavailable' };
     } finally {
       connectionRequest = undefined;
       publish();
@@ -188,28 +175,16 @@ export async function resolveWorkspaceDraft(apply: boolean) {
 }
 
 export function updateWorkspace(update: (current: Workspace) => Workspace) {
-  if (connection.status !== 'guest' && connection.status !== 'member') return;
+  if (connection.status !== 'member') return;
   const current = readWorkspace();
   const updated = update(current);
   if (updated === current) return;
   const next = reopenConflictingPlan(updated);
-  if (connection.status === 'member') {
-    memberSnapshot = next;
-    pending = true;
-    persistDraft(connection.account.id);
-    publish();
-    void flushWorkspace();
-    return;
-  }
-  localSnapshot = next;
-  try {
-    rawSnapshot = JSON.stringify(next);
-    localStorage.setItem(key, rawSnapshot);
-    memoryOnly = false;
-  } catch {
-    memoryOnly = true;
-  }
+  memberSnapshot = next;
+  pending = true;
+  persistDraft(connection.account.id);
   publish();
+  void flushWorkspace();
 }
 
 export function startFocus(mode: 'focus' | 'break', startedAt: number, target?: { entryId?: string; subjectId?: string }) {

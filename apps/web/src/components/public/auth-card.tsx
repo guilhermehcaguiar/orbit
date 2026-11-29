@@ -42,7 +42,6 @@ export function AuthCard({ mode }: { mode: 'login' | 'cadastro' }) {
       <div className="auth-intro"><div className="auth-orbit" aria-hidden="true"><Orbit size={108} strokeWidth={0.8} /></div><p className="auth-intro-title">Seu espaço de estudos</p><p>Disciplinas, tarefas, provas e foco em um só lugar.</p></div>
       <Card className="auth-card">
         <h1>{signup ? 'Criar conta' : 'Entrar no Orbit'}</h1>
-        <Link className="text-link" href="/app">Abrir o workspace <ArrowRight size={16} aria-hidden="true" /></Link>
         <form onSubmit={submit} onChange={() => setError('')}>
           {signup && <Input id="signup-name" label="Nome" name="name" autoComplete="name" required minLength={2} maxLength={60} />}
           <Input id={`${mode}-email`} label="E-mail" name="email" type="email" autoComplete="email" required maxLength={254} />

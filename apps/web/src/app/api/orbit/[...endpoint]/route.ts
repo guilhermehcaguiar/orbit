@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const cookieName = 'orbit_session';
+import { sessionCookie } from '@/features/workspace/session';
 const lifetime = 7 * 24 * 60 * 60;
 const endpoints: Record<string, string[]> = {
   health: ['GET'], me: ['GET'], 'auth/register': ['POST'], 'auth/login': ['POST'], 'auth/logout': ['POST'],
@@ -22,7 +22,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ endpoint
 
   const publicHealth = path === 'health';
   const startsSession = path === 'auth/login' || path === 'auth/register';
-  const token = request.cookies.get(cookieName)?.value;
+  const token = request.cookies.get(sessionCookie)?.value;
   if (!publicHealth && !startsSession && !token) {
     if (path === 'auth/logout') return new NextResponse(null, { status: 204, headers: noCache });
     return error('Entre na sua conta.', 401);
@@ -56,7 +56,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ endpoint
     const payload = await response.json();
     if (typeof payload.token !== 'string' || !/^[\w-]{43}$/.test(payload.token)) return error('Sessão indisponível.', 502);
     const result = NextResponse.json(payload.account, { status: response.status, headers: noCache });
-    result.cookies.set(cookieName, payload.token, {
+    result.cookies.set(sessionCookie, payload.token, {
       httpOnly: true, sameSite: 'lax', secure: origin.startsWith('https://'), path: '/', maxAge: lifetime,
     });
     return result;
@@ -66,7 +66,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ endpoint
     status: response.status,
     headers: { ...noCache, 'Content-Type': 'application/json' },
   });
-  if (path === 'auth/logout' && (response.ok || response.status === 401)) result.cookies.delete(cookieName);
+  if (path === 'auth/logout' && (response.ok || response.status === 401)) result.cookies.delete(sessionCookie);
   return result;
 }
 

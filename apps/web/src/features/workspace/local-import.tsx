@@ -34,7 +34,7 @@ export function LocalImport({ prominent = false }: { prominent?: boolean }) {
   }
 
   return <div className={prominent ? 'ws-panel settings-info local-import' : 'local-import'}>
-    {prominent && <h2>Registros de visitante encontrados</h2>}
+    {prominent && <h2>Registros anteriores encontrados neste navegador</h2>}
     <p>Copie as disciplinas e os compromissos deste navegador para sua conta.</p>
     {(!prominent || hasNewRecords) && <Button variant="secondary" onClick={() => importRecords(local)} disabled={status !== 'idle'}>Importar registros do navegador</Button>}
     {result === 'error' && <p role="alert">Os registros deste navegador não puderam ser importados.</p>}

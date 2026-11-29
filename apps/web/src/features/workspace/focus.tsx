@@ -8,7 +8,7 @@ import { LocalImport } from './local-import';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { settleFocus, startFocus, updateWorkspace, useConnection, useMemoryOnly, useSyncStatus, useWorkspace } from './store';
+import { settleFocus, startFocus, updateWorkspace, useConnection, useSyncStatus, useWorkspace } from './store';
 
 export function FocusClock() {
   const endsAt = useWorkspace().focus?.endsAt;
@@ -18,11 +18,6 @@ export function FocusClock() {
     return () => window.clearTimeout(timeout);
   }, [endsAt]);
   return null;
-}
-
-export function WorkspaceStorageNotice() {
-  const memoryOnly = useMemoryOnly();
-  return memoryOnly && <p className="work-notice" role="status">O navegador não salvou esta alteração. Ela ficará disponível só até fechar ou recarregar a página.</p>;
 }
 
 export function Pomodoro() {
@@ -114,7 +109,6 @@ export function Pomodoro() {
 export function Settings() {
   const { name, focusMinutes, breakMinutes } = useWorkspace();
   const [saved, setSaved] = useState(false);
-  const memoryOnly = useMemoryOnly();
   const connection = useConnection();
   const status = useSyncStatus();
   const [accountMessage, setAccountMessage] = useState('');
@@ -127,7 +121,7 @@ export function Settings() {
     try {
       await orbitApi('auth/logout', { method: 'POST', accountId: connection.account.id });
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Drop the previous account's in-memory workspace.
-      window.location.assign('/app');
+      window.location.assign('/login');
     } catch (error) {
       setAccountMessage(error instanceof Error ? error.message : 'Não foi possível sair.');
       setLeaving(false);
@@ -158,7 +152,7 @@ export function Settings() {
             <Input label="Pausa (minutos)" name="breakMinutes" type="number" defaultValue={breakMinutes} min="1" max="60" required />
           </div>
         </section>
-        <div className="settings-actions"><p role="status">{saved && !memoryOnly && status === 'idle' ? 'Preferências salvas.' : ''}</p><Button type="submit">Salvar preferências</Button></div>
+        <div className="settings-actions"><p role="status">{saved && status === 'idle' ? 'Preferências salvas.' : ''}</p><Button type="submit">Salvar preferências</Button></div>
       </form>
       <div className="settings-side">
         <section className="ws-panel settings-info" aria-labelledby="settings-appearance"><div className="ws-section-head"><div><h2 id="settings-appearance">Aparência</h2><p>Alterne entre os temas claro e escuro.</p></div><ThemeToggle /></div></section>
@@ -169,13 +163,7 @@ export function Settings() {
             <LocalImport />
             <Button variant="secondary" onClick={() => void logout()} disabled={leaving || status !== 'idle'}>Sair da conta</Button>
             {accountMessage && <p role="alert">{accountMessage}</p>}
-          </> : <>
-            <h2 id="settings-data">Dados no navegador</h2><p>Limpar os dados do site remove os registros e as preferências do Orbit.</p>
-            <div className="ws-inline-actions">
-              <Link href="/login" className="orbit-button orbit-button--secondary">Entrar</Link>
-              <Link href="/cadastro" className="orbit-button orbit-button--secondary">Criar conta</Link>
-            </div>
-          </>}
+          </> : null}
         </section>
       </div>
     </div>

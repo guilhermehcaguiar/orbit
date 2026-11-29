@@ -1,3 +1,4 @@
+import { emptyWorkspace, type WorkspaceSnapshot } from '@orbit/contracts';
 import { expect, test, type Page } from '@playwright/test';
 
 const workspace = (page: Page) => page.locator('.ws-page');
@@ -42,7 +43,34 @@ test('o serviço público entrega a web e encaminha o health para a API privada'
   expect((await request.get('/api/v1/health')).status()).toBe(404);
 });
 
-test('o visitante preserva a rotina, o Pomodoro e as estatísticas ao recarregar', async ({ page }) => {
+async function mockMember(page: Page, baseURL: string) {
+  const account = { id: crypto.randomUUID(), name: 'Estudante', email: 'estudante@example.test' };
+  let state: WorkspaceSnapshot = { revision: 0, workspace: emptyWorkspace(account.name) };
+  await page.context().addCookies([{ name: 'orbit_session', value: 'test-session', url: baseURL }]);
+  await page.route('**/api/orbit/me', route => route.fulfill({ json: account }));
+  await page.route('**/api/orbit/workspace', route => {
+    if (route.request().method() === 'PUT') {
+      state = { workspace: route.request().postDataJSON().workspace, revision: state.revision + 1 };
+    }
+    return route.fulfill({ json: state });
+  });
+}
+
+test('visitantes e sessões inválidas são encaminhados ao login', async ({ page, request, baseURL }) => {
+  for (const route of ['/app', '/subjects', '/pomodoro', '/settings', '/onboarding']) {
+    const response = await request.get(route, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe('/login');
+  }
+  expect((await request.get('/cadastro')).status()).toBe(200);
+  await page.context().addCookies([{ name: 'orbit_session', value: 'sessao-invalida', url: baseURL! }]);
+  await page.goto('/app');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(workspace(page)).toHaveCount(0);
+});
+
+test('a conta preserva a rotina, o Pomodoro e as estatísticas ao recarregar', async ({ page, baseURL }) => {
+  await mockMember(page, baseURL!);
   await page.clock.install({ time: new Date('2026-11-23T15:00:00Z') });
   const date = '2026-11-23';
   await subject(page, 'Cálculo');
@@ -74,7 +102,8 @@ test('o visitante preserva a rotina, o Pomodoro e as estatísticas ao recarregar
   await expect(workspace(page).getByText('Cálculo', { exact: true })).toBeVisible();
 });
 
-test('Hoje destaca atrasos e a busca abre o registro exato', async ({ page }) => {
+test('Hoje destaca atrasos e a busca abre o registro exato', async ({ page, baseURL }) => {
+  await mockMember(page, baseURL!);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install({ time: new Date('2026-11-23T15:00:00Z') });
   await subject(page, 'Programação');
@@ -93,7 +122,8 @@ test('Hoje destaca atrasos e a busca abre o registro exato', async ({ page }) =>
   await expect(page.getByRole('dialog', { name: 'Editar prova' }).getByLabel('Título')).toHaveValue('Prova de algoritmos');
 });
 
-test('cadastra aulas recorrentes e permite ajustar e aceitar um plano semanal', async ({ page }) => {
+test('cadastra aulas recorrentes e permite ajustar e aceitar um plano semanal', async ({ page, baseURL }) => {
+  await mockMember(page, baseURL!);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.install({ time: new Date('2026-11-23T15:00:00Z') });
   await page.goto('/app');
@@ -146,7 +176,9 @@ test('sincroniza em outro navegador e isola os registros entre contas', async ({
   test.skip(!process.env.ORBIT_TEST_DATABASE_URL, 'Configure ORBIT_TEST_DATABASE_URL para testar contas com PostgreSQL.');
   const email = `estudante-${crypto.randomUUID()}@example.test`;
   const password = 'orbit-ci-synthetic-password';
-  await subject(page, 'Disciplina do visitante');
+  const legacy = emptyWorkspace();
+  legacy.subjects.push({ id: crypto.randomUUID(), name: 'Disciplina importada', teacher: '' });
+  await page.addInitScript(workspace => localStorage.setItem('orbit.workspace.v1', JSON.stringify(workspace)), legacy);
   await page.goto('/cadastro');
   await page.getByLabel('Nome', { exact: true }).fill('Estudante A');
   await page.getByLabel('E-mail').fill(email);
@@ -154,7 +186,7 @@ test('sincroniza em outro navegador e isola os registros entre contas', async ({
   await page.getByLabel('Confirmar senha').fill(password);
   await button(page, 'Criar conta').click();
   await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByRole('heading', { name: 'Registros de visitante encontrados' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registros anteriores encontrados neste navegador' })).toBeVisible();
   await page.goto('/settings');
   for (let attempt = 0; attempt < 2; attempt++) {
     await button(page, 'Importar registros do navegador').click();
@@ -178,7 +210,7 @@ test('sincroniza em outro navegador e isola os registros entre contas', async ({
     await button(linked, 'Entrar').click();
     await expect(linked).toHaveURL(/\/app$/);
     await linked.goto('/subjects');
-    await expect(workspace(linked).getByRole('heading', { name: 'Disciplina do visitante' })).toHaveCount(1);
+    await expect(workspace(linked).getByRole('heading', { name: 'Disciplina importada' })).toHaveCount(1);
     await expect(workspace(linked).getByRole('heading', { name: 'História' })).toBeVisible();
     await linked.goto('/tasks');
     await expect(workspace(linked).getByText('Leitura semanal', { exact: true })).toBeVisible();
@@ -186,7 +218,7 @@ test('sincroniza em outro navegador e isola os registros entre contas', async ({
     await expect(workspace(linked).getByText('Avaliação oral', { exact: true })).toBeVisible();
     await linked.goto('/settings');
     await button(linked, 'Sair da conta').click();
-    await expect(linked).toHaveURL(/\/app$/);
+    await expect(linked).toHaveURL(/\/login$/);
     await linked.goto('/cadastro');
     await linked.getByLabel('Nome', { exact: true }).fill('Estudante B');
     await linked.getByLabel('E-mail').fill(`segundo-${email}`);

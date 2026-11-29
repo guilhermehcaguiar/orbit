@@ -2,14 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button } from '@orbit/design-system';
 import { EditorDialog } from './presentation';
 import { connectWorkspace, flushWorkspace, preventUnsavedExit, resolveWorkspaceDraft, useConnection, useDraftOnDevice, useSyncStatus } from './store';
 
 export function WorkspaceConnection({ children }: { children: ReactNode }) {
   const { status } = useConnection();
+  const router = useRouter();
   const sync = useSyncStatus();
   useEffect(() => { connectWorkspace(); }, []);
+  useEffect(() => {
+    if (status === 'signed-out') router.replace('/login');
+  }, [router, status]);
   useEffect(() => {
     if (sync === 'idle') return;
     window.addEventListener('beforeunload', preventUnsavedExit);
@@ -20,6 +25,7 @@ export function WorkspaceConnection({ children }: { children: ReactNode }) {
     <h1>Seu espaço está indisponível</h1>
     <Button onClick={connectWorkspace}>Tentar novamente</Button>
   </main>;
+  if (status === 'signed-out') return <main className="public-container workspace-connection"><Link href="/login">Entrar no Orbit</Link></main>;
   return children;
 }
 
@@ -56,7 +62,6 @@ export function WorkspaceSyncNotice() {
 export function WorkspaceFooter() {
   const connection = useConnection();
   const status = useSyncStatus();
-  return <footer className="app-footer"><span>Orbit</span><span>{connection.status === 'member'
-    ? status === 'saving' ? 'Sincronizando…' : status === 'idle' ? 'Registros sincronizados' : 'Alterações pendentes'
-    : 'Registros salvos neste navegador'}</span></footer>;
+  if (connection.status !== 'member') return null;
+  return <footer className="app-footer"><span>Orbit</span><span>{status === 'saving' ? 'Sincronizando…' : status === 'idle' ? 'Registros sincronizados' : 'Alterações pendentes'}</span></footer>;
 }
