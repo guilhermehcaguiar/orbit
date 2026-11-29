@@ -10,6 +10,8 @@ dist/
 build/
 .turbo/
 coverage/
+playwright-report/
+test-results/
 .nyc_output/
 *.tsbuildinfo
 next-env.d.ts
@@ -56,3 +58,4 @@ $RECYCLE.BIN/
 # Temporary files
 *.tmp
 *.temp
+.neon

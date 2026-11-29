@@ -9,7 +9,7 @@ import { navigation } from '@/features/workspace/navigation';
 import { Brand } from './brand';
 import { HeaderSearch } from './header-search';
 
-export function AppHeader() {
+export function AppHeader({ accountAvailable = false }: { accountAvailable?: boolean }) {
   const { name, entries } = useWorkspace();
   const pathname = usePathname();
   const page = navigation.find(item => item.href === pathname)?.label ?? 'Início';
@@ -26,7 +26,7 @@ export function AppHeader() {
           {reminders.length ? <ul>{reminders.map(item => <li key={item.id}><strong>{item.title}</strong><p>{displayDate(item.date)}</p></li>)}</ul> : <p>Nenhum prazo vencido ou previsto para hoje.</p>}
         </div>
       </div>
-      <Tooltip content="Configurações"><Link className="avatar-control" href="/settings" aria-label="Configurações"><Avatar name={name || 'Estudante'} /></Link></Tooltip>
+      <Tooltip content={accountAvailable ? 'Minha conta' : 'Configurações'}><Link className="avatar-control" href={accountAvailable ? '/account/subjects' : '/settings'} aria-label={accountAvailable ? 'Minha conta' : 'Configurações'}><Avatar name={name || 'Estudante'} /></Link></Tooltip>
     </div>
   </header>;
 }

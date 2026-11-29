@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { inter, sora } from '@/styles/fonts';
 import '@/app/globals.css';
+import { ClerkProvider } from '@clerk/nextjs';
+import { ptBR } from '@clerk/localizations';
+import { accountEnabled } from '@/features/account/config';
 
 export const metadata: Metadata = {
   title: 'Orbit',
@@ -11,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" data-theme="dark" data-scroll-behavior="smooth" className={`${inter.variable} ${sora.variable}`}>
-      <body>{children}</body>
+      <body>{accountEnabled() ? <ClerkProvider localization={ptBR} signInUrl="/login" signUpUrl="/cadastro" signInForceRedirectUrl="/account/subjects" signUpForceRedirectUrl="/account/subjects">{children}</ClerkProvider> : children}</body>
     </html>
   );
 }

@@ -126,3 +126,12 @@
 .auth-footer { color: var(--orbit-muted); text-align: center; font-size: 11px; padding: 24px; }
 @media (max-width: 1050px) { .auth-layout { gap: 44px; grid-template-columns: 1fr minmax(340px, 420px); } }
 @media (max-width: 800px) { .auth-layout { grid-template-columns: 1fr; max-width: 460px; padding-block: 24px; } .auth-intro { display: none; } }
+
+.account-page { padding-bottom: 48px; }
+.account-page main { padding-top: 28px; }
+.account-actions { display: flex; align-items: center; gap: 20px; }
+.account-access { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-block: 40px; }
+.account-access h1 { font-family: var(--orbit-font-display); font-size: clamp(1.75rem, 4vw, 2.5rem); text-align: center; }
+.account-access > p { max-width: 44ch; color: var(--orbit-muted); text-align: center; }
+.account-access .cl-rootBox, .account-access .cl-cardBox { max-width: 100%; }
+@media (max-width: 480px) { .account-actions { gap: 12px; } .account-page main { padding-top: 12px; } }

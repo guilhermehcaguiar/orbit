@@ -8,6 +8,20 @@
       "when": 1791329640168,
       "tag": "0000_milky_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795824768104,
+      "tag": "0001_eminent_lilith",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795824827809,
+      "tag": "0002_ambitious_valkyrie",
+      "breakpoints": true
     }
   ]
 }

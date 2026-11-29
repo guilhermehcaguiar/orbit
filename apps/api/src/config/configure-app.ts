@@ -1,4 +1,4 @@
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { HttpException, ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -16,7 +16,7 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
   await app.register(import('@fastify/rate-limit'), {
     max: 100,
     timeWindow: '1 minute',
-    allowList: ['127.0.0.1', '::1'],
+    errorResponseBuilder: (_request, context) => new HttpException('Muitas solicitações. Tente novamente em instantes.', context.statusCode),
   });
 
   app.setGlobalPrefix('api');

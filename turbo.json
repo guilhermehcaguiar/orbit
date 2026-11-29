@@ -12,8 +12,12 @@
         "API_PORT",
         "FRONTEND_URL",
         "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+        "AUTH_ISSUER",
+        "API_URL",
         "NODE_ENV"
-      ]
+      ],
+      "passThroughEnv": ["CLERK_SECRET_KEY"]
     },
     "build": {
       "dependsOn": [
@@ -30,8 +34,10 @@
       ],
       "env": [
         "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
         "NODE_ENV"
-      ]
+      ],
+      "passThroughEnv": ["CLERK_SECRET_KEY"]
     },
     "lint": {
       "dependsOn": [
@@ -46,6 +52,11 @@
         "*.tsbuildinfo",
         "dist/tsconfig.tsbuildinfo"
       ]
+    },
+    "test:e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "env": ["CI"]
     },
     "test": {
       "dependsOn": [

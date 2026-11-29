@@ -102,7 +102,21 @@ No Render, configure `DATABASE_URL` com o pooler, `sslmode=verify-full` e
 um papel de runtime com privilégios mínimos. Guarde a URL direta separadamente
 para migrations. O frontend na Vercel não recebe credenciais de banco.
 
-## Entidades principais (futuras)
+## Disciplinas por conta (implementado)
+
+`user_identities` associa um UUID à combinação única de emissor JWT e
+identificador externo. `subjects` contém id, proprietário, nome, professor e
+timestamps. Ambas têm RLS habilitado e forçado; o contexto de identidade fica
+restrito à transação. As migrations 0001 e 0002 foram geradas e testadas
+localmente com PostgreSQL/PGlite, sem aplicação a um banco externo.
+
+Esse fluxo usa consultas parametrizadas do driver `pg` na transação, mantendo
+Drizzle como fonte do schema e das migrations. A tabela `profiles` histórica
+continua separada e sem endpoint público. A API recusa operações por conta com
+papéis superuser ou bypass. Permissões e configuração estão em
+[AUTHENTICATION.md](AUTHENTICATION.md).
+
+## Entidades e campos planejados
 
 ### profiles
 - id (UUID interno associado à futura identidade externa)

@@ -1,0 +1,89 @@
+# Conta e disciplinas persistentes
+
+Autenticação confirma quem está usando o Orbit; autorização limita os registros
+à identidade verificada. O Clerk cuida de cadastro, login, recuperação de acesso
+e sessão. O Orbit não recebe nem armazena senhas.
+
+## Dois espaços
+
+- As rotas atuais do workspace local continuam públicas e salvam os registros
+  no navegador. Nenhum dado local é enviado automaticamente.
+- `/account/subjects` exige sessão Clerk e oferece criação, edição, listagem e
+  remoção de disciplinas persistentes. O avatar do espaço local leva à conta
+  quando a autenticação está configurada.
+- Tarefas, provas, calendário e foco ainda não são sincronizados com a conta.
+  A importação das disciplinas locais é um incremento futuro.
+
+## Operação gratuita
+
+Usar somente **Clerk Hobby**, sem cartão, Billing, SMS ou recursos pagos. A
+[página de preços](https://clerk.com/pricing) atualmente informa limite de 50 mil
+usuários retidos mensais por aplicação; conferir as cotas antes de publicar.
+Os demais provedores também estão sujeitos a cotas. O código não provisiona
+serviços nem ativa cobrança.
+
+## Configuração
+
+1. Criar uma aplicação de desenvolvimento no Clerk Hobby e configurar os
+   métodos gratuitos de login desejados.
+2. Em `apps/web/.env.local`, definir `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`,
+   `CLERK_SECRET_KEY`, `API_URL=http://localhost:3001/api/v1` e
+   `FRONTEND_URL=http://localhost:3000` (origem autorizada da aplicação).
+   Nunca colocar a chave secreta em variáveis `NEXT_PUBLIC_*`, Git ou chat.
+3. No `.env` da raiz ou da API, definir `AUTH_ISSUER` como a origem HTTPS exata
+   da instância Clerk, sem barra final, e `FRONTEND_URL=http://localhost:3000`.
+   A origem deve coincidir com a usada no navegador: `localhost` e `127.0.0.1`
+   são diferentes.
+4. Configurar PostgreSQL isolado e aplicar as migrations com papel de migração,
+   conforme [DATABASE.md](DATABASE.md). Configurar `DATABASE_URL` da API com o
+   papel restrito de runtime descrito abaixo.
+5. Reiniciar o desenvolvimento. Em produção, configurar as chaves antes do
+   build. Abrir `/login`, cadastrar uma conta e acessar `/account/subjects`.
+
+Sem as duas chaves web, o modo local permanece disponível e a conta não expõe
+disciplinas. Fornecer apenas uma chave é erro de configuração. Sem emissor,
+a API rejeita as sessões; sem banco, a persistência fica indisponível. Não
+existe usuário fictício ou fallback compartilhado.
+
+## Banco e isolamento
+
+As migrations `0001_eminent_lilith.sql` e `0002_ambitious_valkyrie.sql` criam
+`user_identities` e `subjects` e habilitam/forçam RLS. O UUID interno é resolvido
+por emissor e identificador externo, sem confiar em e-mail nem em `user_id`
+enviado pelo cliente. A tabela `profiles` anterior permanece separada e não
+tem endpoint público nesta entrega.
+
+O operador concede ao runtime somente `USAGE` no schema e `SELECT, INSERT,
+UPDATE, DELETE` nas duas novas tabelas. O papel deve ser `NOSUPERUSER NOBYPASSRLS`,
+sem DDL, alteração de papéis ou `TRUNCATE`. A aplicação recusa superuser/bypass
+em operações autenticadas. Nenhuma migration foi aplicada a banco externo.
+
+Cada operação inicia uma transação, define emissor/identificador com
+`set_config(..., true)`, resolve o UUID e define o proprietário na mesma
+transação. Commit/rollback limpam a identidade antes de liberar a conexão.
+Consultas usam parâmetros, filtro de proprietário e políticas RLS.
+
+## Requisições
+
+1. Clerk autentica a pessoa e mantém a sessão na web.
+2. A tela usa `/api/account/subjects` na mesma origem. Mutações verificam a
+   origem contra CSRF; tokens não são salvos no armazenamento local.
+3. O servidor Next obtém o token e encaminha ao NestJS com Bearer.
+4. A API verifica assinatura RS256 via JWKS do emissor configurado, validade,
+   emissor, identificador, sessão e origem. Sessões pendentes são rejeitadas.
+5. A operação acessa somente as disciplinas da identidade verificada.
+
+Respostas da conta usam `Cache-Control: no-store`. Logs operacionais excluem
+tokens, cabeçalhos arbitrários, query strings, corpos e dados das disciplinas.
+O limitador considera o IP da conexão, sem confiar em headers encaminhados ou
+isentar localhost. Validar o comportamento no proxy real antes da publicação.
+
+## Verificação e pendências
+
+`npm run check` executa lint, tipos, builds, testes de regras, testes HTTP com
+JWTs assinados e PostgreSQL/PGlite e fluxos Playwright em desktop/mobile.
+
+Os testes não usam uma aplicação real Clerk: verificam JWTs, RLS, isolamento e
+acesso anônimo. Cadastro, recuperação, login e logout reais ainda precisam de
+smoke com o provedor configurado, seguido de teste em dois dispositivos e no
+banco hospedado.

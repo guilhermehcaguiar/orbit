@@ -1,122 +1,66 @@
-'use client';
+﻿'use client';
 
 import { useSyncExternalStore } from 'react';
+import { createWorkspace, initialWorkspace, workspaceKey } from './workspace';
+import { createLocalDay } from './local-day';
 
-export interface Subject { id: string; name: string; teacher: string }
-export type EntryKind = 'task' | 'exam' | 'event';
-export interface Entry {
-  id: string;
-  kind: EntryKind;
-  title: string;
-  date: string;
-  subjectId: string;
-  done: boolean;
-}
-export interface Focus {
-  mode: 'focus' | 'break';
-  seconds: number;
-  remaining: number;
-  endsAt: number | null;
-}
-interface StudySession { endedAt: number; seconds: number }
-export interface Workspace {
-  name: string;
-  focusMinutes: number;
-  breakMinutes: number;
-  subjects: Subject[];
-  entries: Entry[];
-  sessions: StudySession[];
-  focus: Focus | null;
-}
+export type { Entry, EntryKind, Subject, Focus, Workspace } from './workspace';
+export { byDate } from './workspace';
+export { localDate, displayDate } from './local-day';
 
-const key = 'orbit.workspace.v1';
-const initial: Workspace = {
-  name: '', focusMinutes: 25, breakMinutes: 5,
-  subjects: [], entries: [], sessions: [], focus: null,
+const clock = {
+  now: () => Date.now(),
+  setTimeout: (callback: () => void, delay: number) => setTimeout(callback, delay),
+  clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
 };
-let snapshot = initial;
-let rawSnapshot: string | null = null;
-let memoryOnly = false;
-const listeners = new Set<() => void>();
 
-function readWorkspace() {
-  if (memoryOnly) return snapshot;
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === rawSnapshot) return snapshot;
-    const saved: Partial<Workspace> | null = raw ? JSON.parse(raw) : null;
-    snapshot = saved && Array.isArray(saved.subjects) && Array.isArray(saved.entries) && Array.isArray(saved.sessions)
-      ? { ...initial, ...saved }
-      : initial;
-    rawSnapshot = raw;
-  } catch {
-    return snapshot;
-  }
-  return snapshot;
+function onResume(listener: () => void) {
+  const onVisibility = () => { if (document.visibilityState === 'visible') listener(); };
+  window.addEventListener('focus', listener);
+  window.addEventListener('pageshow', listener);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('focus', listener);
+    window.removeEventListener('pageshow', listener);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
+export const workspace = createWorkspace({ ...clock,
+  uuid: () => crypto.randomUUID(),
+  storage: {
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  },
+});
+const day = createLocalDay({ ...clock, onResume });
+let subscribers = 0;
+
+function onStorage(event: StorageEvent) {
+  if (event.key === workspaceKey || event.key === null) workspace.refresh();
 }
 
 function subscribe(listener: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === key || event.key === null) listener();
-  };
-  listeners.add(listener);
-  window.addEventListener('storage', onStorage);
+  const unsubscribe = workspace.subscribe(listener);
+  if (subscribers++ === 0) window.addEventListener('storage', onStorage);
   return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
+    unsubscribe();
+    if (--subscribers === 0) window.removeEventListener('storage', onStorage);
   };
+}
+
+export function watchFocus() {
+  const stop = workspace.pomodoro.watch();
+  const disconnect = onResume(workspace.refresh);
+  return () => { stop(); disconnect(); };
 }
 
 export function useWorkspace() {
-  return useSyncExternalStore(subscribe, readWorkspace, () => initial);
+  return useSyncExternalStore(subscribe, workspace.read, () => initialWorkspace);
 }
-
 export function useMemoryOnly() {
-  return useSyncExternalStore(subscribe, () => memoryOnly, () => false);
+  return useSyncExternalStore(subscribe, workspace.isMemoryOnly, () => false);
 }
-
-export function updateWorkspace(update: (current: Workspace) => Workspace) {
-  const current = readWorkspace();
-  const next = update(current);
-  if (next === current) return;
-  snapshot = next;
-  try {
-    rawSnapshot = JSON.stringify(next);
-    localStorage.setItem(key, rawSnapshot);
-    memoryOnly = false;
-  } catch {
-    memoryOnly = true;
-  }
-  listeners.forEach(listener => listener());
-}
-
-export function settleFocus(endsAt: number) {
-  updateWorkspace(current => {
-    if (current.focus?.endsAt !== endsAt || Date.now() < endsAt) return current;
-    const sessions = current.focus.mode === 'focus'
-      ? [...current.sessions, { endedAt: endsAt, seconds: current.focus.seconds }]
-      : current.sessions;
-    return { ...current, focus: null, sessions };
-  });
-}
-
-export function byDate(a: Entry, b: Entry) {
-  return (a.date || '9999-12-31').localeCompare(b.date || '9999-12-31');
-}
-
-export function localDate(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export function displayDate(date: string) {
-  return date ? new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem prazo';
-}
-
-const noopSubscribe = () => () => {};
-
 export function useLocalDate() {
-  return useSyncExternalStore(noopSubscribe, () => localDate(), () => '');
+  return useSyncExternalStore(day.subscribe, day.read, () => '');
 }

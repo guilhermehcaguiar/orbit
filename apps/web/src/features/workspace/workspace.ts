@@ -1,0 +1,173 @@
+import { createPomodoro, type Clock, type Focus, type StudySession } from './pomodoro.ts';
+
+export type { Focus } from './pomodoro.ts';
+export interface Subject { id: string; name: string; teacher: string }
+export type EntryKind = 'task' | 'exam' | 'event';
+export interface Entry {
+  id: string;
+  kind: EntryKind;
+  title: string;
+  date: string;
+  subjectId: string;
+  done: boolean;
+}
+export interface Workspace {
+  name: string;
+  focusMinutes: number;
+  breakMinutes: number;
+  subjects: Subject[];
+  entries: Entry[];
+  sessions: StudySession[];
+  focus: Focus | null;
+}
+export const workspaceKey = 'orbit.workspace.v1';
+export const initialWorkspace: Workspace = {
+  name: '', focusMinutes: 25, breakMinutes: 5,
+  subjects: [], entries: [], sessions: [], focus: null,
+};
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+function minutes(value: unknown, fallback: number, maximum: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= maximum ? value : fallback;
+}
+function text(value: unknown, maximum: number) {
+  return typeof value === 'string' ? value.trim().slice(0, maximum) : '';
+}
+function validDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function entryKind(value: unknown): value is EntryKind {
+  return value === 'task' || value === 'exam' || value === 'event';
+}
+function positive(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+function decode(raw: string | null): Workspace {
+  if (!raw) return initialWorkspace;
+  let saved: unknown;
+  try { saved = JSON.parse(raw); } catch { return initialWorkspace; }
+  if (!object(saved)) return initialWorkspace;
+  const subjects: Subject[] = [];
+  const ids = new Set<string>();
+  for (const item of Array.isArray(saved.subjects) ? saved.subjects : []) {
+    if (!object(item) || typeof item.id !== 'string' || !item.id || ids.has(item.id)) continue;
+    const name = text(item.name, 100);
+    if (!name) continue;
+    ids.add(item.id);
+    subjects.push({ id: item.id, name, teacher: text(item.teacher, 100) });
+  }
+  const entries: Entry[] = [];
+  const entryIds = new Set<string>();
+  for (const item of Array.isArray(saved.entries) ? saved.entries : []) {
+    if (!object(item) || typeof item.id !== 'string' || !item.id || entryIds.has(item.id) || !entryKind(item.kind)) continue;
+    const title = text(item.title, 140);
+    if (!title || !(validDate(item.date) || (item.kind === 'task' && item.date === ''))) continue;
+    entryIds.add(item.id);
+    entries.push({ id: item.id, kind: item.kind, title, date: item.date,
+      subjectId: typeof item.subjectId === 'string' && ids.has(item.subjectId) ? item.subjectId : '',
+      done: item.kind === 'task' && item.done === true });
+  }
+  const sessions: StudySession[] = [];
+  for (const item of Array.isArray(saved.sessions) ? saved.sessions : []) {
+    if (object(item) && positive(item.endedAt) && positive(item.seconds) && item.seconds <= 7200) {
+      sessions.push({ endedAt: item.endedAt, seconds: item.seconds });
+    }
+  }
+  const candidate = saved.focus;
+  const focus: Focus | null = object(candidate)
+    && (candidate.mode === 'focus' || candidate.mode === 'break')
+    && positive(candidate.seconds) && candidate.seconds <= 7200
+    && positive(candidate.remaining) && candidate.remaining <= candidate.seconds
+    && (candidate.endsAt === null || positive(candidate.endsAt))
+    ? { mode: candidate.mode, seconds: candidate.seconds, remaining: candidate.remaining, endsAt: candidate.endsAt } : null;
+  return { name: text(saved.name, 60), focusMinutes: minutes(saved.focusMinutes, 25, 120),
+    breakMinutes: minutes(saved.breakMinutes, 5, 60), subjects, entries, sessions, focus };
+}
+
+export function createWorkspace(dependencies: Clock & {
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  uuid: () => string;
+}) {
+  const { storage, uuid } = dependencies;
+  let snapshot = initialWorkspace;
+  let rawSnapshot: string | null = null;
+  let memoryOnly = false;
+  const listeners = new Set<() => void>();
+  function read() {
+    if (memoryOnly) return snapshot;
+    try {
+      const raw = storage.getItem(workspaceKey);
+      if (raw !== rawSnapshot) { snapshot = decode(raw); rawSnapshot = raw; }
+    } catch { /* Keep the session usable when browser storage is unavailable. */ }
+    return snapshot;
+  }
+  function notify() { listeners.forEach(listener => listener()); }
+  function update(change: (current: Workspace) => Workspace) {
+    const current = read();
+    const next = change(current);
+    if (next === current) return;
+    snapshot = next;
+    try {
+      const raw = JSON.stringify(next);
+      storage.setItem(workspaceKey, raw);
+      rawSnapshot = raw;
+      memoryOnly = false;
+    } catch { memoryOnly = true; }
+    notify();
+  }
+  const pomodoro = createPomodoro({ ...dependencies, read, update });
+  return {
+    read,
+    pomodoro,
+    isMemoryOnly: () => memoryOnly,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    refresh() { read(); pomodoro.refresh(); notify(); },
+    saveSubject(input: { id?: string; name: string; teacher: string }) {
+      const name = text(input.name, 100);
+      if (!name) throw new Error('Informe o nome da disciplina.');
+      const subject = { id: input.id ?? uuid(), name, teacher: text(input.teacher, 100) };
+      update(current => {
+        if (input.id && !current.subjects.some(item => item.id === input.id)) throw new Error('Esta disciplina foi removida.');
+        return { ...current, subjects: input.id ? current.subjects.map(item => item.id === input.id ? subject : item) : [...current.subjects, subject] };
+      });
+      return subject;
+    },
+    removeSubject(id: string) {
+      update(current => ({ ...current, subjects: current.subjects.filter(item => item.id !== id),
+        entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item) }));
+    },
+    saveEntry(input: { id?: string; kind: EntryKind; title: string; date: string; subjectId: string }) {
+      const title = text(input.title, 140);
+      if (!title) throw new Error('Informe um título.');
+      if (!entryKind(input.kind) || !(validDate(input.date) || (input.kind === 'task' && input.date === ''))) throw new Error('Informe uma data válida.');
+      const entry: Entry = { ...input, id: input.id ?? uuid(), title, done: false };
+      update(current => {
+        const existing = input.id ? current.entries.find(item => item.id === input.id) : undefined;
+        if (input.id && !existing) throw new Error('Este registro foi removido.');
+        if (existing && existing.kind !== input.kind) throw new Error('O tipo do registro não pode ser alterado.');
+        entry.subjectId = current.subjects.some(subject => subject.id === input.subjectId) ? input.subjectId : '';
+        entry.done = existing?.done ?? false;
+        return { ...current, entries: existing ? current.entries.map(item => item.id === entry.id ? entry : item) : [...current.entries, entry] };
+      });
+      return entry;
+    },
+    removeEntry(id: string) { update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id) })); },
+    toggleTask(id: string) {
+      update(current => ({ ...current, entries: current.entries.map(item => item.id === id && item.kind === 'task' ? { ...item, done: !item.done } : item) }));
+    },
+    savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number }) {
+      if (minutes(input.focusMinutes, 0, 120) === 0 || minutes(input.breakMinutes, 0, 60) === 0) throw new Error('Informe durações inteiras dentro dos limites.');
+      update(current => ({ ...current, ...input, name: text(input.name, 60) }));
+    },
+  };
+}
+
+export function byDate(a: Entry, b: Entry) {
+  return (a.date || '9999-12-31').localeCompare(b.date || '9999-12-31');
+}

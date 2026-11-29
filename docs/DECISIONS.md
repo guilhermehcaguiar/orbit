@@ -28,3 +28,19 @@
 **Motivo** — Aproveitar o workspace e o SQL padrão que o Orbit já utiliza. Os provedores dão suporte à demonstração inicial dentro das cotas. A disponibilidade, o cold start e os limites de recuperação devem ser verificados antes de aceitar dados reais. Consulte o [runbook](DEPLOYMENT.md).
 
 Identidade e storage ficam pendentes nos ciclos correspondentes.
+
+## ADR-007 — Clerk Hobby e primeiro fluxo por conta
+
+**Decisão** — Usar Clerk Hobby para identidade, mantendo dados acadêmicos no
+PostgreSQL. A web encaminha requisições autenticadas ao NestJS, que valida JWTs
+e resolve o usuário interno por emissor/identificador externo. Disciplinas são
+a primeira entidade conectada; o workspace local permanece independente.
+
+**Motivo** — Evitar armazenar senhas no Orbit e aproveitar os fluxos de sessão
+do provedor. O usuário exige operação gratuita: não ativar Billing, cobrança
+ou recursos pagos. Conferir as cotas do plano antes da publicação.
+
+**Consequências** — Login real exige uma aplicação Clerk configurada. Trocar
+o provedor pode exigir migrar usuários e sessões; os dados acadêmicos ficam
+no banco do projeto. RLS, filtros de proprietário e identidade limitada à
+transação protegem disciplinas. Consulte [AUTHENTICATION.md](AUTHENTICATION.md).

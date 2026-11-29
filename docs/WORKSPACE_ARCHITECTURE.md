@@ -1,0 +1,29 @@
+# Workspace local
+
+O formato persistido continua sendo `orbit.workspace.v1`; registros válidos
+existentes não precisam de migração.
+
+- `workspace.ts` concentra as operações acadêmicas e a persistência. As telas
+  enviam intenções de criar, editar, remover ou concluir; não reescrevem o estado
+  inteiro. A leitura valida registros individualmente, remove vínculos inválidos
+  e recupera os itens válidos de um documento parcialmente inválido.
+- `pomodoro.ts` concentra início, pausa, retomada, cancelamento, tempo restante
+  e conclusão. O histórico mantém o prazo original da sessão, mesmo quando o
+  navegador desperta depois dele. Uma sessão de foco concluída é contabilizada
+  uma vez nas operações sequenciais; pausa não cria histórico de estudo.
+- `local-day.ts` notifica a virada da meia-noite local e recalcula o próximo
+  agendamento ao retornar ao navegador, incluindo mudanças no relógio local.
+- `store.ts` adapta armazenamento, eventos e relógio do navegador aos módulos,
+  expondo hooks com snapshots estáveis e valores iniciais para hidratação.
+  Um único listener de armazenamento atende os assinantes do workspace.
+  `FocusClock` apenas mantém o acompanhamento do Pomodoro ativo no workspace;
+  o intervalo visual da tela não é responsável pela conclusão da sessão.
+
+Os testes atravessam as operações utilizadas pelas telas, com relógio e
+armazenamento controlados. As dependências temporais são internas: nenhuma
+interface de sincronização remota foi introduzida.
+
+O armazenamento local continua sujeito a escritas concorrentes entre abas;
+esta alteração não introduz transações ou sincronização entre dispositivos.
+Se uma escrita falhar, as alterações permanecem na memória e o aviso existente
+continua visível; uma escrita posterior bem-sucedida salva o estado acumulado.

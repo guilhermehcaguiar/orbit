@@ -2,6 +2,7 @@
   "extends": "@orbit/config-typescript/nextjs.json",
   "compilerOptions": {
     "composite": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": ["./src/*"]
     }

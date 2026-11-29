@@ -6,7 +6,7 @@ import { ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, ListTodo, P
 import { Button, IconButton, Input } from '@orbit/design-system';
 import { MonthGrid } from './month-grid';
 import { BlankSlate, EditorDialog, WorkspaceHeading } from './presentation';
-import { byDate, displayDate, useLocalDate, updateWorkspace, useWorkspace, type Entry, type EntryKind, type Subject } from './store';
+import { byDate, displayDate, useLocalDate, workspace, useWorkspace, type Entry, type EntryKind, type Subject } from './store';
 
 function useNewRecordShortcut(open: (value: 'new') => void) {
   useEffect(() => {
@@ -60,26 +60,18 @@ export function Subjects() {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const name = String(data.get('name')).trim();
-    if (!name) {
-      setError('Informe o nome da disciplina.');
+    try {
+      workspace.saveSubject({ id: editing?.id, name: String(data.get('name')), teacher: String(data.get('teacher')) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar a disciplina.');
       return;
     }
-    const subject = { id: editing?.id ?? crypto.randomUUID(), name, teacher: String(data.get('teacher')).trim() };
-    updateWorkspace(current => ({
-      ...current,
-      subjects: editing ? current.subjects.map(item => item.id === editing.id ? subject : item) : [...current.subjects, subject],
-    }));
     setNotice(editing ? 'Disciplina atualizada.' : 'Disciplina adicionada.');
     setEditor(null);
   }
 
   function remove(id: string) {
-    updateWorkspace(current => ({
-      ...current,
-      subjects: current.subjects.filter(item => item.id !== id),
-      entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
-    }));
+    workspace.removeSubject(id);
     setNotice('Disciplina removida.');
     setRemoving(null);
   }
@@ -160,19 +152,14 @@ export function Organizer({ kind }: { kind: EntryKind }) {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const title = String(data.get('title')).trim();
-    if (!title) {
-      setError('Informe um título.');
+    let entry: Entry;
+    try {
+      entry = workspace.saveEntry({ id: editing?.id, kind, title: String(data.get('title')),
+        date: String(data.get('date')), subjectId: String(data.get('subjectId')) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar o registro.');
       return;
     }
-    const entry: Entry = {
-      id: editing?.id ?? crypto.randomUUID(), kind, title,
-      date: String(data.get('date')), subjectId: String(data.get('subjectId')), done: false,
-    };
-    updateWorkspace(current => {
-      const valid = { ...entry, subjectId: current.subjects.some(subject => subject.id === entry.subjectId) ? entry.subjectId : '' };
-      return { ...current, entries: editing ? current.entries.map(item => item.id === editing.id ? { ...valid, done: item.done } : item) : [...current.entries, valid] };
-    });
     if (isCalendar) {
       setMonth(entry.date.slice(0, 7));
       setDate(entry.date);
@@ -184,13 +171,13 @@ export function Organizer({ kind }: { kind: EntryKind }) {
   }
 
   function remove(id: string) {
-    updateWorkspace(current => ({ ...current, entries: current.entries.filter(item => item.id !== id) }));
+    workspace.removeEntry(id);
     setNotice('Registro removido.');
     setRemoving(null);
   }
 
   function toggle(item: Entry) {
-    updateWorkspace(current => ({ ...current, entries: current.entries.map(entry => entry.id === item.id ? { ...entry, done: !entry.done } : entry) }));
+    workspace.toggleTask(item.id);
     setNotice(item.done ? 'Tarefa reaberta.' : 'Tarefa concluída.');
   }
 

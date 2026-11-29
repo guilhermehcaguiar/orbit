@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
 import { AuthCard } from '@/components/public/auth-card';
-export const metadata: Metadata = { title: 'Entrar | Orbit', description: 'Tela de acesso ao Orbit. Prévia visual; autenticação disponível em uma etapa futura.' };
-export default function LoginPage() { return <AuthCard mode="login" />; }
+import { accountEnabled } from '@/features/account/config';
+import { AccountAccess } from '@/features/account/access';
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Entrar | Orbit', description: 'Entre na sua conta do Orbit ou use o espaço local.' };
+export default function LoginPage() { return accountEnabled() ? <AccountAccess /> : <AuthCard mode="login" />; }

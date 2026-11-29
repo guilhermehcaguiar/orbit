@@ -5,15 +5,10 @@ import Link from 'next/link';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { settleFocus, updateWorkspace, useMemoryOnly, useWorkspace } from './store';
+import { watchFocus, workspace, useMemoryOnly, useWorkspace } from './store';
 
 export function FocusClock() {
-  const endsAt = useWorkspace().focus?.endsAt;
-  useEffect(() => {
-    if (!endsAt) return;
-    const timeout = window.setTimeout(() => settleFocus(endsAt), Math.max(0, endsAt - Date.now()));
-    return () => window.clearTimeout(timeout);
-  }, [endsAt]);
+  useEffect(watchFocus, []);
   return null;
 }
 
@@ -23,41 +18,20 @@ export function WorkspaceStorageNotice() {
 }
 
 export function Pomodoro() {
-  const { focus, focusMinutes, breakMinutes, sessions } = useWorkspace();
-  const [now, setNow] = useState(0);
+  const { focus, focusMinutes, sessions } = useWorkspace();
+  const [, renderClock] = useState(0);
   const endsAt = focus?.endsAt;
   useEffect(() => {
     if (!endsAt) return;
-    const ticker = window.setInterval(() => setNow(Date.now()), 250);
+    const ticker = window.setInterval(() => renderClock(value => value + 1), 250);
     return () => window.clearInterval(ticker);
   }, [endsAt]);
-  const remaining = focus
-    ? endsAt && now ? Math.max(0, Math.min(focus.remaining, Math.ceil((endsAt - now) / 1000))) : focus.remaining
-    : focusMinutes * 60;
+  const remaining = focus ? workspace.pomodoro.remaining() : focusMinutes * 60;
   const countdown = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
 
-  function start(mode: 'focus' | 'break') {
-    const seconds = (mode === 'focus' ? focusMinutes : breakMinutes) * 60;
-    const startedAt = Date.now();
-    setNow(startedAt);
-    updateWorkspace(current => current.focus ? current : { ...current, focus: { mode, seconds, remaining: seconds, endsAt: startedAt + seconds * 1000 } });
-  }
-
   function toggle() {
-    const timestamp = Date.now();
-    setNow(timestamp);
-    if (endsAt && endsAt <= timestamp) {
-      settleFocus(endsAt);
-      return;
-    }
-    updateWorkspace(current => {
-      if (!current.focus) return current;
-      const running = current.focus.endsAt;
-      const next = running
-        ? { ...current.focus, remaining: Math.ceil((running - timestamp) / 1000), endsAt: null }
-        : { ...current.focus, endsAt: timestamp + current.focus.remaining * 1000 };
-      return { ...current, focus: next };
-    });
+    if (endsAt) workspace.pomodoro.pause();
+    else workspace.pomodoro.resume();
   }
 
   const recent = sessions.slice(-4).reverse();
@@ -77,10 +51,10 @@ export function Pomodoro() {
         <div className="focus-actions">
           {focus ? <>
             <Button onClick={toggle} icon={endsAt ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}>{endsAt ? 'Pausar' : 'Retomar'}</Button>
-            <Button variant="secondary" onClick={() => updateWorkspace(current => ({ ...current, focus: null }))}>Cancelar sessão</Button>
+            <Button variant="secondary" onClick={workspace.pomodoro.cancel}>Cancelar sessão</Button>
           </> : <>
-            <Button onClick={() => start('focus')} icon={<Play size={16} aria-hidden="true" />}>Iniciar foco</Button>
-            <Button variant="secondary" onClick={() => start('break')}>Iniciar pausa</Button>
+            <Button onClick={() => workspace.pomodoro.start('focus')} icon={<Play size={16} aria-hidden="true" />}>Iniciar foco</Button>
+            <Button variant="secondary" onClick={() => workspace.pomodoro.start('break')}>Iniciar pausa</Button>
           </>}
         </div>
         <span className="orbit-sr-only" role="status">{focus ? endsAt ? 'Cronômetro em andamento' : 'Cronômetro pausado' : `${sessions.length} sessões de foco concluídas`}</span>
@@ -98,14 +72,19 @@ export function Pomodoro() {
 export function Settings() {
   const { name, focusMinutes, breakMinutes } = useWorkspace();
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
   const memoryOnly = useMemoryOnly();
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    updateWorkspace(current => ({
-      ...current, name: String(data.get('name')).trim(),
-      focusMinutes: Number(data.get('focusMinutes')), breakMinutes: Number(data.get('breakMinutes')),
-    }));
+    try {
+      workspace.savePreferences({ name: String(data.get('name')),
+        focusMinutes: Number(data.get('focusMinutes')), breakMinutes: Number(data.get('breakMinutes')) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar as preferências.');
+      return;
+    }
+    setError('');
     setSaved(true);
   }
   return <div className="ws-page">
@@ -123,6 +102,7 @@ export function Settings() {
             <Input label="Pausa (minutos)" name="breakMinutes" type="number" defaultValue={breakMinutes} min="1" max="60" required />
           </div>
         </section>
+        {error && <p role="alert">{error}</p>}
         <div className="settings-actions"><p role="status">{saved && !memoryOnly ? 'Preferências salvas.' : ''}</p><Button type="submit">Salvar preferências</Button></div>
       </form>
       <div className="settings-side">

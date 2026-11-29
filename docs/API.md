@@ -33,7 +33,29 @@ passam pela validação global. O formato atual de erro é:
 ```
 
 `message` também pode ser uma lista de mensagens de validação. Falhas internas
-recebem mensagem genérica, sem stack trace. Não há endpoints de negócio.
+recebem mensagem genérica, sem stack trace.
+
+### Disciplinas por conta
+
+As rotas abaixo exigem sessão Bearer válida, `AUTH_ISSUER` configurado e banco
+com as novas migrations e papel restrito. Não aceitam `user_id` do cliente.
+
+| Método e caminho | Resultado |
+| --- | --- |
+| `GET /subjects` | 200 com as disciplinas da conta |
+| `POST /subjects` | 201 com a disciplina criada |
+| `PUT /subjects/:id` | 200 com a disciplina atualizada |
+| `DELETE /subjects/:id` | 204 sem corpo |
+
+Criação e edição recebem `{ "name": "Cálculo I", "teacher": "Ana" }`.
+Nome é obrigatório (1–100 caracteres após trim); professor é opcional, até
+100 caracteres. O retorno é `{ "id": "UUID", "name": "...", "teacher": "..." }`.
+Edição substitui esses campos. Não há paginação neste primeiro fluxo.
+
+Sessão ausente/inválida retorna 401; entrada inválida, 400; registro ausente
+ou pertencente a outra conta, 404; excesso de requisições, 429. Banco não
+configurado ou papel com bypass retorna erro genérico 503. Ver
+[Autenticação](AUTHENTICATION.md).
 
 ## Planejamento futuro
 
@@ -66,11 +88,11 @@ implementados. Os caminhos são relativos a `/api/v1`.
 - `DELETE /semesters/:id`
 
 ### Subjects
-- `GET /subjects`
-- `POST /subjects`
+- `GET /subjects` (implementado)
+- `POST /subjects` (implementado)
 - `GET /subjects/:id`
 - `PATCH /subjects/:id`
-- `DELETE /subjects/:id`
+- `DELETE /subjects/:id` (implementado)
 - `GET /subjects/:id/overview`
 
 ### Schedules

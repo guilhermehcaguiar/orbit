@@ -7,6 +7,11 @@ foco. O MVP funciona no navegador, sem necessidade de conta ou API. Os
 registros persistem no perfil atual do navegador e são removidos se os dados
 do site forem limpos. A landing inclui uma prévia ilustrativa do produto.
 
+Há também uma área de disciplinas por conta em `/account/subjects`, com Clerk
+Hobby e PostgreSQL opcionais. Para ativá-la, consulte
+[Autenticação e configuração](docs/AUTHENTICATION.md). Os registros locais
+continuam independentes e não são enviados automaticamente.
+
 ## Requisitos
 
 - Node.js 24 LTS, versão 24.15.0 ou superior (definido em `.nvmrc`).
@@ -78,10 +83,13 @@ Os arquivos em `starter/` não participam do workspace ativo.
 | `npm run lint` | Executa ESLint nos aplicativos e na configuração compartilhada |
 | `npm run typecheck` | Gera tipos do Next.js e verifica TypeScript |
 | `npm run test` | Executa o runner nativo do Node.js nos aplicativos |
+| `npm run test:e2e` | Compila a web e executa Playwright em desktop/mobile |
+| `npm run check` | Executa lint, tipos, builds, testes de regras e de navegador |
 
 Os testes da API usam `node:test` e a injeção HTTP do Fastify para verificar
 healthcheck, configuração, CORS, validação e erros, além de testes de persistência. O Turborepo compila cada app
-antes de seus testes. O frontend ainda não tem testes automatizados próprios.
+antes de seus testes. A web tem testes de regras do workspace, persistência,
+Pomodoro e dia local com relógio controlado; consulte [Testes](docs/TESTING.md).
 
 Para iniciar os builds de produção:
 
@@ -106,8 +114,9 @@ A API usa ESM, resolução NodeNext e o alias `#app/*`, também definido em
 
 Há módulos mínimos para os domínios futuros, sem endpoints de negócio.
 A camada de banco Drizzle/PostgreSQL, schema, migrations e repository de profiles
-já está preparada; consulte `docs/DATABASE.md`. Não há autenticação real nem
-integração do frontend com o banco ou serviços externos.
+já está preparada; consulte `docs/DATABASE.md`. A área opcional da conta integra
+Clerk e disciplinas persistentes; sua ativação exige as configurações de
+[Autenticação](docs/AUTHENTICATION.md).
 
 ## Hospedagem planejada
 
@@ -133,7 +142,8 @@ uma prova, confira a agenda e experimente o Pomodoro.
 | `/ai` | Plano de estudos local ordenado por prazos |
 | `/statistics` | Tempo de foco, sessões e tarefas concluídas |
 | `/settings` | Nome de exibição e duração de foco e pausa |
-| `/login`, `/cadastro` | Protótipos visuais de autenticação |
+| `/login`, `/cadastro` | Login/cadastro Clerk quando configurado; prévia no modo local |
+| `/account/subjects` | Disciplinas por conta, com sessão e banco configurados |
 
 O tema usa Sora, Inter e o design system em `packages/design-system`. Veja
 [Fundação visual](docs/VISUAL_FOUNDATION.md) e

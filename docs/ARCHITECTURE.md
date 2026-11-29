@@ -17,19 +17,19 @@ Arquitetura **modular monolith** em monorepo. É uma estrutura profissional, sim
 - React 19.3
 - Tailwind CSS 4.x
 - Pacote interno `@orbit/design-system`, Lucide e fontes locais.
-- Formulários de acesso e dashboard demonstrativos, sem integração com a API.
+- Workspace local independente; login/cadastro Clerk opcionais e área `/account/subjects` conectada à API por rotas do servidor Next.
 - React Hook Form, Zod e TanStack Query são opções já consideradas para formulários e estado remoto. A decisão fica para quando houver integração.
 
 ### Backend — `apps/api`
 - NestJS 12, ESM e Fastify, com módulos de domínio.
 - `GET /api/v1/health`, CORS restrito, Helmet e rate limiting em memória.
 - Validação de DTOs via `ValidationPipe`, `class-validator` e `class-transformer`.
-- Readiness, endpoints de negócio e OpenAPI ficam para ciclos posteriores.
+- CRUD de disciplinas protegido por JWT e propriedade, com RLS no banco. Readiness e OpenAPI ficam para ciclos posteriores.
 
 ### Dados
 - PostgreSQL e Drizzle com migrations SQL versionadas e driver `pg`.
 - Neon PostgreSQL Free é o banco da hospedagem planejada. O banco local é opcional.
-- Identidade externa, armazenamento de objetos e RLS ficam para os ciclos correspondentes.
+- Clerk para identidade externa opcional; RLS em `user_identities` e `subjects`. Armazenamento de objetos fica para ciclo posterior.
 - pgvector para embeddings quando RAG for habilitado.
 
 ### Jobs e cache
@@ -53,11 +53,11 @@ Arquitetura **modular monolith** em monorepo. É uma estrutura profissional, sim
 
 ### Testes
 - `node:test`, injeção HTTP do Fastify e dublês de persistência na API.
-- Integração com Postgres real, Playwright e Testcontainers permanecem no planejamento.
+- Testes HTTP com JWT assinado e PostgreSQL/PGlite verificam disciplinas e isolamento. Playwright cobre fluxos locais desktop/mobile; o smoke do provedor real e Testcontainers permanecem pendentes.
 
 ### Hospedagem e CI
 - Hospedagem pendente de provisionamento e smoke. Consulte o [runbook](DEPLOYMENT.md).
-- GitHub Actions permanece no planejamento.
+- GitHub Actions configurado em `.github/workflows/ci.yml`; requer push para execução remota.
 
 ## Topologia de hospedagem planejada
 
@@ -112,11 +112,13 @@ src/modules/
 
 Cada módulo deve conter seu domínio, application services/use cases, adapters/repositories e controllers. Não importe internals de outro módulo; use serviços públicos, eventos ou contratos.
 
-## Fluxo de autenticação planejado
+## Fluxo de autenticação implementado no código
 
-1. A web inicia a sessão com o serviço de identidade a selecionar.
+1. A web inicia a sessão com Clerk Hobby quando as chaves estão configuradas.
 2. A API valida a identidade em cada rota protegida e resolve o UUID interno associado ao emissor e ao identificador externo.
-3. Consultas e mutações são limitadas ao usuário identificado. RLS será uma barreira adicional em tabelas de usuário, com identidade restrita à transação e papel de runtime sem bypass.
+3. Consultas e mutações de disciplinas são limitadas ao usuário identificado. RLS oferece proteção adicional nas novas tabelas, com identidade restrita à transação e papel de runtime sem bypass.
+
+Login real e banco hospedado ainda exigem configuração e smoke. Consulte [AUTHENTICATION.md](AUTHENTICATION.md).
 
 ## Princípios arquiteturais
 
