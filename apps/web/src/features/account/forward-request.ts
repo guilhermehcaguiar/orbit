@@ -1,7 +1,7 @@
 import 'server-only';
 import { auth } from '@clerk/nextjs/server';
 import type { NextRequest } from 'next/server';
-import { accountEnabled } from './config';
+import { accountApiBase, accountEnabled } from './config';
 
 export async function forwardSubjects(request: NextRequest, id?: string) {
   const headers = { 'Cache-Control': 'no-store' };
@@ -13,11 +13,7 @@ export async function forwardSubjects(request: NextRequest, id?: string) {
   if (!session.userId) return Response.json({ message: 'Entre na sua conta.' }, { status: 401, headers });
   const token = await session.getToken();
   if (!token) return Response.json({ message: 'Sessão expirada.' }, { status: 401, headers });
-  const base = process.env.API_URL ?? 'http://localhost:3001/api/v1';
-  const url = new URL(`${base.replace(/\/$/, '')}/subjects${id ? `/${encodeURIComponent(id)}` : ''}`);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
-    throw new Error('API_URL requires HTTPS, except on localhost.');
-  }
+  const url = new URL(`${accountApiBase()}/subjects${id ? `/${encodeURIComponent(id)}` : ''}`);
   let body: string | undefined;
   if (request.method === 'POST' || request.method === 'PUT') {
     body = await request.text();

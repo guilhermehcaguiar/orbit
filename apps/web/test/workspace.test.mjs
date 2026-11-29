@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createWorkspace, workspaceKey } from '../src/features/workspace/workspace.ts';
+import { readDashboard, readStatistics, readStudyPlan } from '../src/features/workspace/workspace-reads.ts';
+import { readFocus } from '../src/features/workspace/pomodoro.ts';
 import { clock, storage } from './helpers.mjs';
 
 function setup() {
@@ -220,4 +222,39 @@ test('multiple mounted observers share one focus deadline and release it after t
   time.advance(1500_000);
   assert.equal(workspace.read().sessions.length, 1);
   remount();
+});
+
+test('workspace reads preserve distinct deadline rules over a local year boundary', () => {
+  const { workspace } = setup();
+  const save = (kind, title, date) => workspace.saveEntry({ kind, title, date, subjectId: '' });
+  save('task', 'Sem prazo', '');
+  save('task', 'Atrasada', '2026-12-30');
+  const done = save('task', 'Concluída', '2026-12-31');
+  workspace.toggleTask(done.id);
+  save('exam', 'Prova', '2027-01-01');
+  save('event', 'Evento', '2027-01-02');
+  const today = '2026-12-31';
+  const dashboard = readDashboard(workspace.read(), today);
+  assert.equal(dashboard.pendingTasks, 2);
+  assert.deepEqual(dashboard.upcoming.map(item => item.title), ['Prova', 'Evento']);
+  assert.deepEqual(dashboard.week.slice(0, 3).map(day => [day.key, day.count]),
+    [['2026-12-31', 0], ['2027-01-01', 1], ['2027-01-02', 1]]);
+  assert.deepEqual(readStudyPlan(workspace.read(), today).map(item => item.title), ['Atrasada', 'Prova', 'Sem prazo']);
+  const endedAt = new Date('2026-12-31T23:59:59').valueOf();
+  const statistics = readStatistics({ ...workspace.read(), sessions: [{ endedAt, seconds: 120 }] }, '2027-01-01');
+  assert.equal(statistics.completed, 1);
+  assert.equal(statistics.recent.at(-2).minutes, 2);
+  assert.equal(statistics.recent.at(-1).minutes, 0);
+});
+
+test('focus reading takes status and countdown from the same snapshot', () => {
+  const { workspace, time } = setup();
+  workspace.pomodoro.start('focus');
+  const running = workspace.read();
+  workspace.pomodoro.pause();
+  const paused = workspace.read();
+  assert.equal(readFocus(running, time.now() + 1000).remaining, running.focus.seconds - 1);
+  assert.equal(readFocus(paused, time.now() + 1000).remaining, paused.focus.remaining);
+  assert.equal(readFocus(running, time.now()).running, true);
+  assert.equal(readFocus(paused, time.now()).running, false);
 });

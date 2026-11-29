@@ -4,32 +4,25 @@ import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, Timer } from 'lucide-react';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { byDate, displayDate, localDate, useLocalDate, useWorkspace, type Entry } from './store';
+import { displayDate, useLocalDate, useWorkspace, type Entry } from './store';
+import { readDashboard, readStatistics, readStudyPlan } from './workspace-reads';
+import { readFocus } from './pomodoro';
 
 const entryNames = { task: 'Tarefa', exam: 'Prova', event: 'Evento' };
 const entryIcons = { task: CheckSquare, exam: ClipboardList, event: CalendarDays };
 const entryRoutes = { task: '/tasks', exam: '/exams', event: '/calendar' };
 
 export function Dashboard() {
-  const { name, subjects, entries, focus, focusMinutes } = useWorkspace();
+  const snapshot = useWorkspace();
+  const { name, subjects, focusMinutes } = snapshot;
+  const focus = readFocus(snapshot);
   const today = useLocalDate();
-  const tasks = entries.filter(item => item.kind === 'task' && !item.done);
-  const exams = entries.filter(item => item.kind === 'exam' && item.date >= today);
-  const upcoming = entries.filter(item => item.date && item.date >= today && !item.done).sort(byDate).slice(0, 5);
+  const { pendingTasks, upcomingExams, upcoming, week } = readDashboard(snapshot, today);
   const date = today ? new Date(`${today}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', weekday: 'long' }) : '';
-  const week = today ? Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(`${today}T12:00:00`);
-    day.setDate(day.getDate() + index);
-    const key = localDate(day);
-    return {
-      key, weekday: day.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
-      dayOfMonth: day.getDate(), count: entries.filter(item => item.date === key && !item.done).length,
-    };
-  }) : [];
   const metrics = [
     { value: subjects.length, title: 'Disciplinas', icon: BookOpen, route: '/subjects', kind: 'subject' },
-    { value: tasks.length, title: 'Tarefas pendentes', icon: CheckSquare, route: '/tasks', kind: 'task' },
-    { value: exams.length, title: 'Próximas provas', icon: ClipboardList, route: '/exams', kind: 'exam' },
+    { value: pendingTasks, title: 'Tarefas pendentes', icon: CheckSquare, route: '/tasks', kind: 'task' },
+    { value: upcomingExams, title: 'Próximas provas', icon: ClipboardList, route: '/exams', kind: 'exam' },
   ];
 
   return <div className="ws-page">
@@ -53,7 +46,7 @@ export function Dashboard() {
       </section>
       <section className="ws-panel home-focus" aria-labelledby="home-focus">
         <h2 id="home-focus"><Timer size={18} aria-hidden="true" /> Pomodoro</h2>
-        <div className="home-focus-reading"><strong>{focus ? (focus.endsAt ? 'Em andamento' : 'Pausado') : `${focusMinutes} min`}</strong><p>{focus?.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
+        <div className="home-focus-reading"><strong>{focus ? (focus.running ? 'Em andamento' : 'Pausado') : `${focusMinutes} min`}</strong><p>{focus?.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
         <Link className="orbit-button orbit-button--secondary" href="/pomodoro"><Play size={16} aria-hidden="true" /> Abrir cronômetro</Link>
       </section>
     </div>
@@ -75,9 +68,10 @@ function planDate(item: Entry, today: string) {
 }
 
 export function StudyPlan() {
-  const { entries, subjects } = useWorkspace();
+  const snapshot = useWorkspace();
+  const { subjects } = snapshot;
   const today = useLocalDate();
-  const plan = entries.filter(item => (item.kind === 'exam' && item.date >= today) || (item.kind === 'task' && !item.done)).sort(byDate).slice(0, 5);
+  const plan = readStudyPlan(snapshot, today);
 
   return <div className="ws-page">
     <WorkspaceHeading title="Plano de estudos" description="Prioridades organizadas pelos prazos das suas tarefas e provas." />
@@ -99,24 +93,9 @@ export function StudyPlan() {
 }
 
 export function Statistics() {
-  const { entries, sessions } = useWorkspace();
+  const snapshot = useWorkspace();
   const today = useLocalDate();
-  const tasks = entries.filter(item => item.kind === 'task');
-  const completed = tasks.filter(item => item.done).length;
-  const start = today ? new Date(`${today}T12:00:00`) : null;
-  const recent = start ? Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(date.getDate() - 6 + index);
-    const dateKey = localDate(date);
-    const daySessions = sessions.filter(session => localDate(new Date(session.endedAt)) === dateKey);
-    return {
-      date: dateKey, label: date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
-      minutes: Math.floor(daySessions.reduce((sum, session) => sum + session.seconds, 0) / 60), count: daySessions.length,
-    };
-  }) : [];
-  const minutes = recent.reduce((sum, day) => sum + day.minutes, 0);
-  const count = recent.reduce((sum, day) => sum + day.count, 0);
-  const peak = Math.max(1, ...recent.map(day => day.minutes));
+  const { completed, recent, minutes, count, peak, totalTasks } = readStatistics(snapshot, today);
 
   return <div className="ws-page">
     <WorkspaceHeading title="Estatísticas" description="Acompanhe seu ritmo de estudo e o progresso das tarefas." />
@@ -132,8 +111,8 @@ export function Statistics() {
       </section>
       <section className="ws-panel stats-tasks" aria-labelledby="stats-tasks">
         <div className="ws-section-head"><div><h2 id="stats-tasks">Tarefas concluídas</h2></div><CheckSquare size={20} aria-hidden="true" /></div>
-        <div className="stats-total"><strong>{completed}</strong><span>de {tasks.length}</span></div>
-        {tasks.length > 0 && <progress value={completed} max={tasks.length} aria-label="Progresso de tarefas" />}
+        <div className="stats-total"><strong>{completed}</strong><span>de {totalTasks}</span></div>
+        {totalTasks > 0 && <progress value={completed} max={totalTasks} aria-label="Progresso de tarefas" />}
         <Link href="/tasks" className="ws-text-link">Ver tarefas <ArrowUpRight size={15} aria-hidden="true" /></Link>
       </section>
     </div>

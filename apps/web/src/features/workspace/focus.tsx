@@ -5,12 +5,8 @@ import Link from 'next/link';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { watchFocus, workspace, useMemoryOnly, useWorkspace } from './store';
-
-export function FocusClock() {
-  useEffect(watchFocus, []);
-  return null;
-}
+import { workspace, useMemoryOnly, useWorkspace } from './store';
+import { readFocus } from './pomodoro';
 
 export function WorkspaceStorageNotice() {
   const memoryOnly = useMemoryOnly();
@@ -18,15 +14,17 @@ export function WorkspaceStorageNotice() {
 }
 
 export function Pomodoro() {
-  const { focus, focusMinutes, sessions } = useWorkspace();
+  const snapshot = useWorkspace();
+  const { focusMinutes, sessions } = snapshot;
+  const focus = readFocus(snapshot);
   const [, renderClock] = useState(0);
-  const endsAt = focus?.endsAt;
+  const endsAt = focus?.deadline;
   useEffect(() => {
     if (!endsAt) return;
     const ticker = window.setInterval(() => renderClock(value => value + 1), 250);
     return () => window.clearInterval(ticker);
   }, [endsAt]);
-  const remaining = focus ? workspace.pomodoro.remaining() : focusMinutes * 60;
+  const remaining = focus?.remaining ?? focusMinutes * 60;
   const countdown = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
 
   function toggle() {
@@ -41,7 +39,7 @@ export function Pomodoro() {
     <div className="focus-layout">
       <section className="ws-panel focus-main" aria-label="Cronômetro Pomodoro" data-mode={focus?.mode ?? 'focus'}>
         <div className="focus-session-state"><span />{focus ? endsAt ? 'Em andamento' : 'Pausado' : 'Pronto para começar'}</div>
-        <div className="focus-dial" style={{ '--focus-remaining': `${focus ? Math.min(100, (remaining / focus.seconds) * 100) : 100}%` } as CSSProperties}>
+        <div className="focus-dial" style={{ '--focus-remaining': `${focus ? focus.progress : 100}%` } as CSSProperties}>
           <div className="focus-dial-inner">
             {focus?.mode === 'break' ? <Coffee size={22} aria-hidden="true" /> : <Timer size={22} aria-hidden="true" />}
             <p>{focus?.mode === 'break' ? 'Pausa' : 'Tempo de foco'}</p>

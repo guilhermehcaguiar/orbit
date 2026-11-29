@@ -17,6 +17,18 @@ export interface Clock {
   clearTimeout: (timer: ReturnType<typeof setTimeout>) => void;
 }
 
+function secondsRemaining(focus: Focus, now: number) {
+  if (focus.endsAt === null) return focus.remaining;
+  return Math.max(0, Math.min(focus.remaining, Math.ceil((focus.endsAt - now) / 1000)));
+}
+
+export function readFocus({ focus }: FocusState, now = Date.now()) {
+  if (!focus) return null;
+  const remaining = secondsRemaining(focus, now);
+  return { mode: focus.mode, running: focus.endsAt !== null, deadline: focus.endsAt,
+    remaining, progress: Math.min(100, (remaining / focus.seconds) * 100) };
+}
+
 // Persistence belongs to the workspace; transitions and deadlines belong here.
 export function createPomodoro<State extends FocusState>(dependencies: Clock & {
   read: () => State;
@@ -67,7 +79,7 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
       change(state => {
         const focus = state.focus;
         if (!focus || focus.endsAt === null) return state;
-        return { ...state, focus: { ...focus, remaining: Math.max(0, Math.min(focus.remaining, Math.ceil((focus.endsAt - now()) / 1000))), endsAt: null } };
+        return { ...state, focus: { ...focus, remaining: secondsRemaining(focus, now()), endsAt: null } };
       });
     },
     resume() {

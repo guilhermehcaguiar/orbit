@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsString, Length, MaxLength } from 'class-validator';
 import { SessionGuard, type AuthenticatedRequest } from '#app/modules/auth/session.guard';
-import { SubjectsService } from './subjects.service.js';
+import { SubjectsRepository } from './subjects.repository.js';
 
 class SubjectInput {
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
@@ -19,16 +19,20 @@ class SubjectInput {
 @Controller({ path: 'subjects', version: '1' })
 @UseGuards(SessionGuard)
 export class SubjectsController {
-  constructor(private readonly subjects: SubjectsService) {}
+  constructor(private readonly subjects: SubjectsRepository) {}
   @Get()
   list(@Req() request: AuthenticatedRequest) { return this.subjects.list(request.identity); }
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() input: SubjectInput) { return this.subjects.create(request.identity, input); }
   @Put(':id')
-  update(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() input: SubjectInput) {
-    return this.subjects.update(request.identity, id, input);
+  async update(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() input: SubjectInput) {
+    const subject = await this.subjects.update(request.identity, id, input);
+    if (!subject) throw new NotFoundException('Disciplina não encontrada.');
+    return subject;
   }
   @Delete(':id')
   @HttpCode(204)
-  remove(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.subjects.remove(request.identity, id); }
+  async remove(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    if (!await this.subjects.remove(request.identity, id)) throw new NotFoundException('Disciplina não encontrada.');
+  }
 }

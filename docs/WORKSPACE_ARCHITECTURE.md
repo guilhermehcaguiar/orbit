@@ -13,11 +13,12 @@ existentes não precisam de migração.
   uma vez nas operações sequenciais; pausa não cria histórico de estudo.
 - `local-day.ts` notifica a virada da meia-noite local e recalcula o próximo
   agendamento ao retornar ao navegador, incluindo mudanças no relógio local.
+- `workspace-reads.ts` reúne as leituras do painel, do plano e das estatísticas a partir do Dia local.
 - `store.ts` adapta armazenamento, eventos e relógio do navegador aos módulos,
   expondo hooks com snapshots estáveis e valores iniciais para hidratação.
   Um único listener de armazenamento atende os assinantes do workspace.
-  `FocusClock` apenas mantém o acompanhamento do Pomodoro ativo no workspace;
-  o intervalo visual da tela não é responsável pela conclusão da sessão.
+  A primeira assinatura do Workspace inicia o acompanhamento do Pomodoro e
+  a última o encerra. A tela atualiza o contador a partir do snapshot.
 
 Os testes atravessam as operações utilizadas pelas telas, com relógio e
 armazenamento controlados. As dependências temporais são internas: nenhuma

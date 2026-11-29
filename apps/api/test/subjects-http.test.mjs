@@ -8,6 +8,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { PGlite } from '@electric-sql/pglite';
+import { HealthModule } from '../dist/modules/health/health.module.js';
 import { SubjectsModule } from '../dist/modules/subjects/subjects.module.js';
 import { DatabaseService } from '../dist/database/database.service.js';
 import { configureApp } from '../dist/config/configure-app.js';
@@ -45,15 +46,15 @@ before(async () => {
     GRANT USAGE ON SCHEMA public TO orbit_test_runtime;
     GRANT SELECT, INSERT, UPDATE, DELETE ON subjects, user_identities TO orbit_test_runtime;
     SET ROLE orbit_test_runtime;`);
-  const pool = { connect: async () => ({ query: (sql, params) => db.query(sql, params), release() {} }) };
+  const pool = { query: ({ text }) => db.query(text), connect: async () => ({ query: (sql, params) => db.query(sql, params), release() {} }) };
   class TestDatabaseModule {}
   // The same restricted PostgreSQL connection is reused across requests to expose identity leaks.
   const { Global } = await import('@nestjs/common');
   Global()(TestDatabaseModule);
-  Module({ providers: [{ provide: DatabaseService, useValue: { getClient: () => pool } }], exports: [DatabaseService] })(TestDatabaseModule);
+  Module({ providers: [{ provide: DatabaseService, useValue: { getClient: () => pool, getDatabase: () => null } }], exports: [DatabaseService] })(TestDatabaseModule);
   class TestApp {}
   Module({ imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true,
-    load: [() => ({ NODE_ENV: 'test', API_PORT: 3001, FRONTEND_URL: origin, AUTH_ISSUER: issuer })] }), TestDatabaseModule, SubjectsModule] })(TestApp);
+    load: [() => ({ NODE_ENV: 'test', API_PORT: 3001, FRONTEND_URL: origin, AUTH_ISSUER: issuer })] }), TestDatabaseModule, SubjectsModule, HealthModule] })(TestApp);
   app = await NestFactory.create(TestApp, new FastifyAdapter(), { logger: false });
   await configureApp(app);
   await app.init();
@@ -133,4 +134,21 @@ test('forwarded headers cannot bypass rate limiting from the same network origin
       headers: { 'x-forwarded-for': `203.0.113.${index + 1}` } });
   }
   assert.equal(response.statusCode, 429);
+});
+
+test('deployment readiness accepts the migrated database and rejects a role that bypasses RLS', async t => {
+  const revision = 'a'.repeat(40);
+  const previous = process.env.ORBIT_DEPLOY_REVISION;
+  process.env.ORBIT_DEPLOY_REVISION = revision;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.ORBIT_DEPLOY_REVISION;
+    else process.env.ORBIT_DEPLOY_REVISION = previous;
+    await db.exec('SET ROLE orbit_test_runtime');
+  });
+  const check = () => app.inject({ method: 'GET', url: '/api/v1/health/deployment' });
+  const ready = await check();
+  assert.equal(ready.statusCode, 200);
+  assert.deepEqual(ready.json(), { revision: process.env.RENDER_GIT_COMMIT ?? revision, database: 'up' });
+  await db.exec('RESET ROLE');
+  assert.equal((await check()).statusCode, 503);
 });

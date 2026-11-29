@@ -69,3 +69,15 @@ As dependências de desenvolvimento são necessárias para compilar a API. O bui
 - **Neon Free** — 1 GB de Postgres, 100 CU-h e 5 GB de transferência pública mensal por projeto. O compute escala a zero após cinco minutos ociosos. A janela de restauração instantânea é de até seis horas. Acompanhe armazenamento, compute e transferência antes de habilitar dados reais. Evite pings para manter a API ou o banco permanentemente ativos.
 
 [Vercel Hobby](https://vercel.com/docs/plans) · [Render Free](https://render.com/docs/free) · [Compute Render](https://render.com/docs/compute-plans) · [Banda Render](https://render.com/docs/outbound-bandwidth) · [Neon Free](https://neon.com/pricing)
+
+## Verificação da publicação com Clerk
+
+Use uma origem candidata com o frontend e o NestJS compilados do mesmo commit. Configure as duas chaves do Clerk no frontend, a origem em `FRONTEND_URL` nos dois processos, `API_URL` no frontend e `AUTH_ISSUER` no NestJS. Prepare um banco isolado com as migrations e os privilégios descritos em [Autenticação](AUTHENTICATION.md).
+
+A Vercel e o Render fornecem os SHAs em `VERCEL_GIT_COMMIT_SHA` e `RENDER_GIT_COMMIT`. Em execução local, forneça `ORBIT_DEPLOY_REVISION` aos dois processos. Execute a mesma verificação na origem candidata e na origem pública depois da promoção.
+
+```sh
+node scripts/verify-deployment.mjs https://orbit-estudos.vercel.app "$(git rev-parse HEAD)"
+```
+
+O comando verifica a revisão de ambos os processos, a prontidão do PostgreSQL com RLS e privilégios de runtime, a disponibilidade da página de login e a rejeição de acesso anônimo a disciplinas. Valide também cadastro, login e CRUD com uma conta sintética na origem candidata antes da promoção. A revisão legada em produção usa outro contrato e precisa passar pela migração de ambiente antes de trocar para Clerk.

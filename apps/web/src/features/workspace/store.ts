@@ -35,6 +35,7 @@ export const workspace = createWorkspace({ ...clock,
 });
 const day = createLocalDay({ ...clock, onResume });
 let subscribers = 0;
+let stopFocus: (() => void) | undefined;
 
 function onStorage(event: StorageEvent) {
   if (event.key === workspaceKey || event.key === null) workspace.refresh();
@@ -42,14 +43,21 @@ function onStorage(event: StorageEvent) {
 
 function subscribe(listener: () => void) {
   const unsubscribe = workspace.subscribe(listener);
-  if (subscribers++ === 0) window.addEventListener('storage', onStorage);
+  if (subscribers++ === 0) {
+    window.addEventListener('storage', onStorage);
+    stopFocus = watchFocus();
+  }
   return () => {
     unsubscribe();
-    if (--subscribers === 0) window.removeEventListener('storage', onStorage);
+    if (--subscribers === 0) {
+      window.removeEventListener('storage', onStorage);
+      stopFocus?.();
+      stopFocus = undefined;
+    }
   };
 }
 
-export function watchFocus() {
+function watchFocus() {
   const stop = workspace.pomodoro.watch();
   const disconnect = onResume(workspace.refresh);
   return () => { stop(); disconnect(); };
