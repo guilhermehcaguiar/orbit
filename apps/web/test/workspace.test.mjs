@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createWorkspace, workspaceKey } from '../src/features/workspace/workspace.ts';
-import { readCalendar, readDashboard, readEntries, readReminders, readStudyPlan, readSubjects } from '../src/features/workspace/agenda.ts';
+import { classConflicts, createWorkspace, workspaceKey } from '../src/features/workspace/workspace.ts';
+import { readCalendar, readDashboard, readEntries, readNextClass, readReminders, readStudyPlan, readSubjects, readWeek, weekStart } from '../src/features/workspace/agenda.ts';
 import { readFocus } from '../src/features/workspace/pomodoro.ts';
 import { clock, storage } from './helpers.mjs';
 
@@ -393,4 +393,37 @@ test('a focus session can study a task or exam; removing it keeps the session wi
   workspace.removeEntry(exam.id);
   assert.deepEqual(workspace.read().sessions.map(item => [item.subjectId, item.entryId]), [[subject.id, '']]);
   stop();
+});
+
+test('classes repeat weekly, warn on overlaps and leave with their subject', () => {
+  const { workspace, load } = setup();
+  const subject = workspace.saveSubject({ name: 'Física', teacher: '' });
+  const monday = workspace.saveClass({ subjectId: subject.id, weekday: 0, start: '08:00', end: '10:00', room: ' B-204 ' });
+  assert.equal(monday.room, 'B-204');
+  assert.throws(() => workspace.saveClass({ subjectId: subject.id, weekday: 0, start: '10:00', end: '09:00', room: '' }), /depois do início/);
+  assert.throws(() => workspace.saveClass({ subjectId: 'nope', weekday: 0, start: '10:00', end: '11:00', room: '' }), /disciplina/);
+  assert.deepEqual(classConflicts(workspace.read().classes, { weekday: 0, start: '09:30', end: '11:00' }).map(item => item.id), [monday.id]);
+  assert.deepEqual(classConflicts(workspace.read().classes, { weekday: 0, start: '10:00', end: '11:00' }), []);
+  assert.deepEqual(load().read().classes, [monday]);
+  workspace.removeSubject(subject.id);
+  assert.deepEqual(workspace.read().classes, []);
+});
+
+test('the week reads classes and timed entries on the grid and the next class from now', () => {
+  const { workspace } = setup();
+  const subject = workspace.saveSubject({ name: 'Física', teacher: '' });
+  workspace.saveClass({ subjectId: subject.id, weekday: 2, start: '14:00', end: '16:00', room: 'Lab' });
+  workspace.saveEntry({ kind: 'exam', title: 'P1', date: '2026-11-25', subjectId: subject.id, time: '19:00' });
+  workspace.saveEntry({ kind: 'task', title: 'Lista', date: '2026-11-25', subjectId: '' });
+  assert.equal(weekStart('2026-11-27'), '2026-11-23');
+  const week = readWeek(workspace.read(), '2026-11-23', '2026-11-27');
+  const wednesday = week.days[2];
+  assert.equal(wednesday.date, '2026-11-25');
+  assert.deepEqual(wednesday.timed.map(item => [item.kind, item.title, item.start, item.end]), [['class', 'Física', '14:00', '16:00'], ['exam', 'P1', '19:00', '21:00']]);
+  assert.deepEqual(wednesday.allDay.map(item => item.title), ['Lista']);
+  assert.equal(week.days[4].isToday, true);
+  const next = readNextClass(workspace.read(), new Date(2026, 10, 27, 12)); // sexta
+  assert.deepEqual([next.subjectName, next.when, next.start], ['Física', 'Quarta', '14:00']);
+  assert.equal(readNextClass(workspace.read(), new Date(2026, 10, 25, 15)).when, 'Agora');
+  assert.equal(readNextClass(workspace.read(), new Date(2026, 10, 24, 15)).when, 'Amanhã');
 });

@@ -146,3 +146,65 @@ export function readStudyPlan({ entries, subjects }: Workspace, today: string) {
   return entries.filter(item => (item.kind === 'exam' && isUpcoming(item, today)) || (item.kind === 'task' && !item.done))
     .sort(byDate).slice(0, 5).map(decorator(subjects, today));
 }
+
+export const weekdayNames = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'] as const;
+
+/** Segunda-feira da semana que contém `date`. */
+export function weekStart(date: string) {
+  const noon = atLocalNoon(date);
+  noon.setDate(noon.getDate() - ((noon.getDay() + 6) % 7));
+  return localDate(noon);
+}
+function shift(date: string, days: number) {
+  const noon = atLocalNoon(date);
+  noon.setDate(noon.getDate() + days);
+  return localDate(noon);
+}
+export const moveWeek = (start: string, delta: number) => shift(start, delta * 7);
+
+export interface TimedItem { id: string; kind: 'class' | 'exam' | 'event'; title: string; detail: string; start: string; end: string }
+
+/** Semana de segunda a domingo: aulas recorrentes e provas ou eventos com horário na grade; o resto como compromissos do dia. */
+export function readWeek({ entries, subjects, classes }: Workspace, start: string, today: string) {
+  const names = new Map(subjects.map(subject => [subject.id, subject.name]));
+  const decorate = decorator(subjects, today);
+  const days = weekdayNames.map((name, weekday) => {
+    const date = shift(start, weekday);
+    const items = entries.filter(item => item.date === date);
+    const timed: TimedItem[] = [
+      ...classes.filter(slot => slot.weekday === weekday).map(slot => ({ id: slot.id, kind: 'class' as const,
+        title: names.get(slot.subjectId) ?? 'Aula', detail: slot.room, start: slot.start, end: slot.end })),
+      ...items.filter(item => item.kind !== 'task' && item.time).map(item => ({ id: item.id, kind: item.kind as 'exam' | 'event',
+        title: item.title, detail: names.get(item.subjectId) ?? '', start: item.time, end: endAfter(item.time, item.kind === 'exam' ? 120 : 60) })),
+    ].sort((a, b) => a.start.localeCompare(b.start));
+    return { date, name, label: atLocalNoon(date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), isToday: date === today,
+      timed, allDay: items.filter(item => item.kind === 'task' || !item.time).sort(byDate).map(decorate) };
+  });
+  const end = shift(start, 6);
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+  const format = (date: string, options: Intl.DateTimeFormatOptions) => atLocalNoon(date).toLocaleDateString('pt-BR', options);
+  return { days, label: sameMonth ? `${format(start, { day: 'numeric' })} a ${format(end, { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : `${format(start, { day: 'numeric', month: 'short' })} a ${format(end, { day: 'numeric', month: 'short', year: 'numeric' })}` };
+}
+
+function endAfter(time: string, minutes: number) {
+  const [hours, mins] = time.split(':').map(Number) as [number, number];
+  const total = Math.min(23 * 60 + 59, hours * 60 + mins + minutes);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Próxima aula a partir de agora: hoje ainda por começar ou em andamento, senão nos próximos dias. */
+export function readNextClass({ classes, subjects }: Workspace, now: Date) {
+  if (!classes.length) return null;
+  const weekday = (now.getDay() + 6) % 7;
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  for (let offset = 0; offset < 8; offset++) {
+    const day = (weekday + offset) % 7;
+    const slot = classes.filter(item => item.weekday === day && (offset > 0 || item.end > time)).sort((a, b) => a.start.localeCompare(b.start))[0];
+    if (slot) {
+      return { ...slot, subjectName: subjects.find(subject => subject.id === slot.subjectId)?.name ?? 'Aula',
+        when: offset === 0 ? (slot.start <= time ? 'Agora' : 'Hoje') : offset === 1 ? 'Amanhã' : weekdayNames[day]!, now: offset === 0 && slot.start <= time };
+    }
+  }
+  return null;
+}

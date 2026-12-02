@@ -198,3 +198,27 @@ test('Pomodoro estuda uma tarefa específica, conta o tempo nela e oferece pausa
   await page.goto('/tasks');
   await expect(page.locator('.entry-row', { hasText: 'Lista de limites' })).toContainText('2 min de foco');
 });
+
+test('aula semanal aparece na grade da semana, avisa conflito e vira a próxima aula no início', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-27T08:00:00-03:00') });
+  await subject(page);
+  await page.goto('/calendar');
+  await page.getByRole('button', { name: 'Nova aula', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Dia da semana', exact: true }).selectOption({ label: 'Sexta' });
+  await dialog.getByLabel('Início', { exact: true }).fill('10:00');
+  await dialog.getByLabel('Fim', { exact: true }).fill('12:00');
+  await dialog.getByLabel('Sala', { exact: true }).fill('B-204');
+  await dialog.getByRole('button', { name: 'Adicionar aula', exact: true }).click();
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Aula: Cálculo I, 10:00 às 12:00, B-204', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Nova aula', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Dia da semana', exact: true }).selectOption({ label: 'Sexta' });
+  await dialog.getByLabel('Início', { exact: true }).fill('11:00');
+  await dialog.getByLabel('Fim', { exact: true }).fill('13:00');
+  await expect(dialog.getByText('Conflita com Cálculo I (10:00–12:00).', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.goto('/app');
+  await expect(page.getByText('Próxima aula: Cálculo I', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hoje, 10:00–12:00 · B-204', { exact: true })).toBeVisible();
+});

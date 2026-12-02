@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, IconButton, Input } from '@orbit/design-system';
 import { MonthGrid } from './month-grid';
+import { WeekGrid } from './week-grid';
 import { BlankSlate, EditorDialog, WorkspaceHeading } from './presentation';
-import { displayDate, limits, useLocalDate, workspace, useWorkspace, type Entry, type EntryKind, type Subject } from './store';
-import { readCalendar, readEntries, readSubjects, type ExamFilter, type TaskFilter } from './agenda';
+import { classConflicts, displayDate, limits, useLocalDate, workspace, useWorkspace, type ClassSlot, type Entry, type EntryKind, type Subject } from './store';
+import { entryKinds, readCalendar, readEntries, readSubjects, readWeek, weekdayNames, weekStart, type ExamFilter, type TaskFilter } from './agenda';
 
 function useNewRecordShortcut(open: (value: 'new') => void) {
   useEffect(() => {
@@ -141,6 +143,19 @@ export function Organizer({ kind }: { kind: EntryKind }) {
   const isCalendar = kind === 'event';
   const filters = kind === 'task' ? taskFilters : examFilters;
   const calendar = isCalendar ? readCalendar(snapshot, month, selectedDate, today) : null;
+  const router = useRouter();
+  const [view, setView] = useState<'month' | 'week'>('month');
+  const [selectedWeek, setWeek] = useState('');
+  const [classEditor, setClassEditor] = useState<ClassSlot | 'new' | null>(null);
+  const shownWeek = selectedWeek || (today ? weekStart(today) : '');
+  const week = isCalendar && view === 'week' && shownWeek ? readWeek(snapshot, shownWeek, today) : null;
+  function openFromWeek(item: { id: string; kind: string }) {
+    if (item.kind === 'class') { setClassEditor(snapshot.classes.find(slot => slot.id === item.id) ?? null); return; }
+    const entry = snapshot.entries.find(candidate => candidate.id === item.id);
+    if (!entry) return;
+    if (entry.kind === 'event') openEditor(entry);
+    else router.push(entryKinds[entry.kind].route);
+  }
   const items = isCalendar ? calendar?.entries ?? [] : readEntries(snapshot, kind, filter, today);
 
   function openEditor(value: Entry | 'new') {
@@ -212,9 +227,15 @@ export function Organizer({ kind }: { kind: EntryKind }) {
   </section>;
 
   return <div className="ws-page">
-    <WorkspaceHeading title={words.title} description={isCalendar ? 'Tarefas, provas e eventos no mesmo calendário.' : kind === 'task' ? 'Organize o que precisa fazer e acompanhe os prazos.' : 'Acompanhe as avaliações por data e disciplina.'} action={<Button onClick={() => openEditor('new')} icon={<Plus size={17} aria-hidden="true" />}>{words.create}</Button>} />
+    <WorkspaceHeading title={words.title} description={isCalendar ? 'Aulas, tarefas, provas e eventos no mesmo calendário.' : kind === 'task' ? 'Organize o que precisa fazer e acompanhe os prazos.' : 'Acompanhe as avaliações por data e disciplina.'}
+      action={<>{isCalendar && <Button variant="secondary" onClick={() => setClassEditor('new')}>Nova aula</Button>}<Button onClick={() => openEditor('new')} icon={<Plus size={17} aria-hidden="true" />}>{words.create}</Button></>} />
     <span className="orbit-sr-only" role="status">{notice}</span>
-    {isCalendar ? <div className="calendar-layout">
+    {isCalendar && <div className="ws-segment calendar-views" role="group" aria-label="Visualização do calendário">
+      <button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}>Mês</button>
+      <button type="button" aria-pressed={view === 'week'} onClick={() => setView('week')}>Semana</button>
+    </div>}
+    {isCalendar && view === 'week' ? <WeekGrid week={week ?? { days: [], label: '' }} start={shownWeek} today={today} onWeek={setWeek} onOpen={openFromWeek} />
+      : isCalendar ? <div className="calendar-layout">
       <MonthGrid calendar={calendar} month={month} today={today} selection={selectedDate} onDate={date => setDate(current => current === date ? '' : date)} onMonth={value => { setMonth(value); setDate(''); }} />
       {list}
     </div> : list}
@@ -241,5 +262,58 @@ export function Organizer({ kind }: { kind: EntryKind }) {
       </form>
     </EditorDialog>}
     {removing && <RemoveDialog name={removing.title} onClose={() => setRemoving(null)} onRemove={() => remove(removing.id)} />}
+    {classEditor && <ClassDialog slot={classEditor === 'new' ? null : classEditor} subjects={subjects} classes={snapshot.classes}
+      onClose={() => setClassEditor(null)} onSaved={message => { setNotice(message); setClassEditor(null); }} />}
   </div>;
+}
+
+function ClassDialog({ slot, subjects, classes, onClose, onSaved }: {
+  slot: ClassSlot | null; subjects: Subject[]; classes: ClassSlot[]; onClose: () => void; onSaved: (message: string) => void;
+}) {
+  const [draft, setDraft] = useState({ weekday: slot?.weekday ?? 0, start: slot?.start ?? '08:00', end: slot?.end ?? '10:00' });
+  const [error, setError] = useState('');
+  const names = new Map(subjects.map(subject => [subject.id, subject.name]));
+  const conflicts = draft.start < draft.end ? classConflicts(classes, { ...draft, id: slot?.id }) : [];
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      workspace.saveClass({ id: slot?.id, subjectId: String(data.get('subjectId')), weekday: Number(data.get('weekday')),
+        start: String(data.get('start')), end: String(data.get('end')), room: String(data.get('room') ?? '') });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar a aula.');
+      return;
+    }
+    onSaved(slot ? 'Aula atualizada.' : 'Aula adicionada.');
+  }
+  if (!subjects.length) return <EditorDialog title="Nova aula" onClose={onClose}>
+    <p className="ws-dialog-copy">Cadastre uma disciplina antes de adicionar os horários de aula.</p>
+    <div className="ws-form-actions"><Link className="orbit-button orbit-button--primary" href="/subjects#novo">Adicionar disciplina</Link></div>
+  </EditorDialog>;
+  return <EditorDialog title={slot ? 'Editar aula' : 'Nova aula'} onClose={onClose}>
+    <form className="ws-form" onSubmit={save} onChange={event => {
+      const form = event.currentTarget;
+      setError('');
+      setDraft({ weekday: Number((form.elements.namedItem('weekday') as HTMLSelectElement).value), start: (form.elements.namedItem('start') as HTMLInputElement).value, end: (form.elements.namedItem('end') as HTMLInputElement).value });
+    }}>
+      <label className="orbit-field"><span className="orbit-label">Disciplina</span><select className="orbit-input" name="subjectId" defaultValue={slot?.subjectId ?? subjects[0]?.id} required>
+        {subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
+      </select></label>
+      <label className="orbit-field"><span className="orbit-label">Dia da semana</span><select className="orbit-input" name="weekday" defaultValue={draft.weekday}>
+        {weekdayNames.map((day, index) => <option value={index} key={day}>{day}</option>)}
+      </select></label>
+      <div className="ws-form-row">
+        <Input label="Início" name="start" type="time" defaultValue={draft.start} required />
+        <Input label="Fim" name="end" type="time" defaultValue={draft.end} required />
+      </div>
+      <Input label="Sala" name="room" defaultValue={slot?.room ?? ''} maxLength={limits.room} placeholder="Ex.: Bloco B, sala 204" />
+      {conflicts.length > 0 && <p className="ws-warning" role="status">Conflita com {conflicts.map(item => `${names.get(item.subjectId) ?? 'outra aula'} (${item.start}–${item.end})`).join(', ')}.</p>}
+      {error && <p className="ws-field-error" role="alert">{error}</p>}
+      <div className="ws-form-actions">
+        {slot && <Button variant="secondary" className="ws-danger" onClick={() => { workspace.removeClass(slot.id); onSaved('Aula removida.'); }}>Remover aula</Button>}
+        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button type="submit">{slot ? 'Salvar aula' : 'Adicionar aula'}</Button>
+      </div>
+    </form>
+  </EditorDialog>;
 }

@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, Timer } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, School, Timer } from 'lucide-react';
 import { BlankSlate, WorkspaceHeading } from './presentation';
 import { useFocus, useLocalDate, useWorkspace } from './store';
-import { dueLabel, readDashboard, readStudyPlan } from './agenda';
+import { dueLabel, readDashboard, readNextClass, readStudyPlan } from './agenda';
 
 const entryIcons = { task: CheckSquare, exam: ClipboardList, event: CalendarDays };
 
@@ -14,6 +14,7 @@ export function Dashboard() {
   const focus = useFocus();
   const today = useLocalDate();
   const { pendingTasks, upcomingExams, upcoming, week, dateLabel } = readDashboard(snapshot, today);
+  const nextClass = today ? readNextClass(snapshot, new Date()) : null;
   const metrics = [
     { value: subjects.length, title: 'Disciplinas', icon: BookOpen, route: '/subjects', kind: 'subject' },
     { value: pendingTasks, title: 'Tarefas pendentes', icon: CheckSquare, route: '/tasks', kind: 'task' },
@@ -27,6 +28,11 @@ export function Dashboard() {
       <span><strong>{value}</strong><span>{title}</span></span>
       <ArrowUpRight className="home-metric-arrow" size={16} aria-hidden="true" />
     </Link>)}</div>
+    {nextClass && <Link href="/calendar" className="ws-panel home-next-class entry-row-link">
+      <span className="entry-icon" data-kind="event"><School size={18} aria-hidden="true" /></span>
+      <strong>{nextClass.now ? 'Aula agora' : 'Próxima aula'}: {nextClass.subjectName}</strong>
+      <span>{[nextClass.now ? `até ${nextClass.end}` : `${nextClass.when}, ${nextClass.start}–${nextClass.end}`, nextClass.room].filter(Boolean).join(' · ')}</span>
+    </Link>}
     <div className="home-layout">
       <section className="ws-panel home-agenda" aria-labelledby="home-agenda">
         <div className="ws-section-head"><div><h2 id="home-agenda">Próximos compromissos</h2></div><Link href="/calendar" className="ws-text-link">Ver calendário <ArrowUpRight size={15} aria-hidden="true" /></Link></div>

@@ -3,6 +3,8 @@ import { createPomodoro, type Clock, type Focus, type StudySession } from './pom
 export type { Focus } from './pomodoro.ts';
 export interface Subject { id: string; name: string; teacher: string }
 export type EntryKind = 'task' | 'exam' | 'event';
+/** Aula semanal recorrente de uma Subject. `weekday` vai de 0 (segunda) a 6 (domingo). */
+export interface ClassSlot { id: string; subjectId: string; weekday: number; start: string; end: string; room: string }
 export interface Entry {
   id: string;
   kind: EntryKind;
@@ -35,6 +37,7 @@ export interface Workspace {
   cyclesBeforeLongBreak: number;
   cycle: number;
   subjects: Subject[];
+  classes: ClassSlot[];
   entries: Entry[];
   sessions: StudySession[];
   focus: Focus | null;
@@ -42,7 +45,7 @@ export interface Workspace {
 export const workspaceKey = 'orbit.workspace.v1';
 export const initialWorkspace: Workspace = {
   name: '', focusMinutes: 25, breakMinutes: 5, weeklyGoalMinutes: 300, longBreakMinutes: 15, cyclesBeforeLongBreak: 4, cycle: 0,
-  subjects: [], entries: [], sessions: [], focus: null,
+  subjects: [], classes: [], entries: [], sessions: [], focus: null,
 };
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -69,7 +72,7 @@ function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 /** Limites de texto do Workspace, também usados pelos formulários. */
-export const limits = { subjectName: 100, teacher: 100, entryTitle: 140, displayName: 60, topics: 600 } as const;
+export const limits = { subjectName: 100, teacher: 100, entryTitle: 140, displayName: 60, topics: 600, room: 60 } as const;
 
 type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -78,6 +81,23 @@ function checkSubject(input: Record<string, unknown>): Checked<Omit<Subject, 'id
   const name = text(input.name, limits.subjectName);
   if (!name) return { ok: false, error: 'Informe o nome da disciplina.' };
   return { ok: true, value: { name, teacher: text(input.teacher, limits.teacher) } };
+}
+
+const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Política única de aula: Subject existente, dia da semana e fim depois do início. */
+function checkClass(input: Record<string, unknown>, subjectIds: ReadonlySet<string>): Checked<Omit<ClassSlot, 'id'>> {
+  const { subjectId, weekday, start, end } = input;
+  if (typeof subjectId !== 'string' || !subjectIds.has(subjectId)) return { ok: false, error: 'Escolha a disciplina da aula.' };
+  if (typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 0 || weekday > 6) return { ok: false, error: 'Escolha o dia da semana.' };
+  if (typeof start !== 'string' || typeof end !== 'string' || !clock.test(start) || !clock.test(end)) return { ok: false, error: 'Informe os horários de início e fim.' };
+  if (end <= start) return { ok: false, error: 'O fim da aula precisa ser depois do início.' };
+  return { ok: true, value: { subjectId, weekday, start, end, room: text(input.room, limits.room) } };
+}
+
+/** Aulas que se sobrepõem a esta no mesmo dia da semana. */
+export function classConflicts(classes: ClassSlot[], candidate: Pick<ClassSlot, 'weekday' | 'start' | 'end'> & { id?: string }) {
+  return classes.filter(item => item.id !== candidate.id && item.weekday === candidate.weekday && item.start < candidate.end && candidate.start < item.end);
 }
 
 /** Política única de Entry: data obrigatória exceto em tarefas, conclusão só em tarefas e Subject existente. */
@@ -125,6 +145,15 @@ function decode(raw: string | null): Workspace {
     entryIds.add(item.id);
     entries.push({ id: item.id, ...entry.value });
   }
+  const classes: ClassSlot[] = [];
+  const classIds = new Set<string>();
+  for (const item of Array.isArray(saved.classes) ? saved.classes : []) {
+    if (!object(item) || typeof item.id !== 'string' || !item.id || classIds.has(item.id)) continue;
+    const slot = checkClass(item, ids);
+    if (!slot.ok) continue;
+    classIds.add(item.id);
+    classes.push({ id: item.id, ...slot.value });
+  }
   const sessions: StudySession[] = [];
   for (const item of Array.isArray(saved.sessions) ? saved.sessions : []) {
     if (object(item) && positive(item.endedAt) && positive(item.seconds) && item.seconds <= 7200) {
@@ -146,7 +175,7 @@ function decode(raw: string | null): Workspace {
     breakMinutes: minutes(saved.breakMinutes, 5, 60), weeklyGoalMinutes: minutes(saved.weeklyGoalMinutes, 300, 3000),
     longBreakMinutes: minutes(saved.longBreakMinutes, 15, 90), cyclesBeforeLongBreak: Math.max(2, minutes(saved.cyclesBeforeLongBreak, 4, 8)),
     cycle: typeof saved.cycle === 'number' && Number.isInteger(saved.cycle) && saved.cycle >= 0 && saved.cycle <= 20 ? saved.cycle : 0,
-    subjects, entries, sessions, focus };
+    subjects, classes, entries, sessions, focus };
 }
 
 export function createWorkspace(dependencies: Clock & {
@@ -207,6 +236,7 @@ export function createWorkspace(dependencies: Clock & {
     },
     removeSubject(id: string) {
       update(current => ({ ...current, subjects: current.subjects.filter(item => item.id !== id),
+        classes: current.classes.filter(item => item.subjectId !== id),
         entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
         sessions: current.sessions.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
         focus: current.focus?.subjectId === id ? { ...current.focus, subjectId: '' } : current.focus }));
@@ -228,6 +258,20 @@ export function createWorkspace(dependencies: Clock & {
       });
       return entry as Entry;
     },
+    saveClass(input: { id?: string; subjectId: string; weekday: number; start: string; end: string; room: string }) {
+      const id = input.id ?? uuid();
+      let slot: ClassSlot | undefined;
+      update(current => {
+        if (input.id && !current.classes.some(item => item.id === input.id)) throw new Error('Esta aula foi removida.');
+        const checked = checkClass(input, new Set(current.subjects.map(subject => subject.id)));
+        if (!checked.ok) throw new Error(checked.error);
+        slot = { id, ...checked.value };
+        const saved = slot;
+        return { ...current, classes: input.id ? current.classes.map(item => item.id === id ? saved : item) : [...current.classes, saved] };
+      });
+      return slot as ClassSlot;
+    },
+    removeClass(id: string) { update(current => ({ ...current, classes: current.classes.filter(item => item.id !== id) })); },
     removeEntry(id: string) {
       update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id),
         sessions: current.sessions.map(item => item.entryId === id ? { ...item, entryId: '' } : item),

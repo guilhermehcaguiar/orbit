@@ -6,8 +6,8 @@ import { createLocalDay } from './local-day';
 import { readFocus } from './pomodoro';
 import { createSync, type SyncState, type SyncStatus } from './sync';
 
-export type { Entry, EntryKind, Subject, Focus, Workspace } from './workspace';
-export { byDate, limits } from './workspace';
+export type { ClassSlot, Entry, EntryKind, Subject, Focus, Workspace } from './workspace';
+export { byDate, classConflicts, limits } from './workspace';
 export { localDate, displayDate } from './local-day';
 
 const clock = {

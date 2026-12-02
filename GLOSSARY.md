@@ -10,6 +10,9 @@ Espaço pessoal de organização acadêmica que reúne disciplinas, compromissos
 **Subject (Disciplina)**:
 Matéria estudada à qual podem ser associados **Entries**. Remover uma disciplina mantém seus compromissos, sem a associação.
 
+**Class (Aula)**:
+Horário semanal recorrente de uma **Subject**: dia da semana, início, fim e sala. Aulas que se sobrepõem no mesmo dia geram um aviso de conflito; remover a disciplina remove suas aulas.
+
 **Entry (Compromisso)**:
 Registro acadêmico de um **Workspace**, classificado como tarefa, prova ou evento; pode estar associado a uma **Subject**.
 

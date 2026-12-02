@@ -280,3 +280,28 @@
 .focus-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; width: 100%; }
 .focus-cycle { width: 100%; text-align: center; color: var(--orbit-muted); font-size: .75rem; }
 .focus-dial-subject { color: var(--orbit-muted); font-size: .75rem; }
+.calendar-views { width: fit-content; margin-bottom: 16px; }
+.ws-warning { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--orbit-warning) 14%, var(--orbit-surface)); color: var(--orbit-text); font-size: .8125rem; }
+.ws-field-error { color: var(--orbit-danger); font-size: .8125rem; }
+.week-scroll { overflow-x: auto; padding: 0 clamp(10px, 2vw, 18px) 16px; }
+.week-board { --week-hour: 44px; display: grid; grid-template-columns: 2.6rem repeat(7, minmax(92px, 1fr)); gap: 0 6px; min-width: 720px; }
+.week-hours { display: grid; grid-auto-rows: var(--week-hour); align-self: end; color: var(--orbit-muted); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.week-hours span { transform: translateY(-.5em); }
+.week-day { display: grid; grid-template-rows: auto minmax(2.2rem, auto) auto; min-width: 0; }
+.week-day-head { display: grid; justify-items: center; padding: 6px 0; border-radius: 10px; color: var(--orbit-muted); font-size: .75rem; }
+.week-day-head strong { color: var(--orbit-text); font-size: .8125rem; }
+.week-day-head[data-today='true'] { background: var(--orbit-primary-soft); }
+.week-all-day { list-style: none; margin: 0; padding: 4px 0; display: grid; gap: 3px; align-content: start; }
+.week-all-day button, .week-block { width: 100%; text-align: left; border: 1px solid var(--orbit-border); border-radius: 8px; background: var(--orbit-surface-raised); color: var(--orbit-text); cursor: pointer; transition: transform var(--orbit-transition), border-color var(--orbit-transition); }
+.week-all-day button { overflow: hidden; padding: 3px 6px; font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.week-all-day button:hover, .week-block:hover { border-color: var(--orbit-focus); }
+.week-slots { position: relative; height: calc(var(--week-hour) * 16); border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--week-hour) - 1px), var(--orbit-border) calc(var(--week-hour) - 1px) var(--week-hour)); }
+.week-block { position: absolute; left: 2px; right: 2px; top: var(--top); height: var(--height); min-height: 26px; display: grid; align-content: start; gap: 1px; overflow: hidden; padding: 4px 6px; border-left: 3px solid var(--orbit-primary); font-size: .6875rem; }
+.week-block strong { overflow: hidden; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.week-block span { color: var(--orbit-muted); }
+.week-block[data-kind='exam'], .week-all-day button[data-kind='exam'] { border-left: 3px solid var(--orbit-warning); }
+.week-block[data-kind='event'], .week-all-day button[data-kind='event'] { border-left: 3px solid var(--orbit-accent); }
+.week-all-day button[data-kind='task'] { border-left: 3px solid var(--orbit-success); }
+.home-next-class { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px clamp(14px, 2vw, 22px); }
+.home-next-class strong { font: 650 1rem var(--orbit-font-display); }
+.home-next-class span { color: var(--orbit-muted); font-size: .8125rem; }
