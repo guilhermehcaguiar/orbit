@@ -13,11 +13,16 @@ export function WorkspaceStorageNotice() {
 }
 
 export function Pomodoro() {
-  const { sessions, subjects } = useWorkspace();
+  const { sessions, subjects, entries, cycle, cyclesBeforeLongBreak } = useWorkspace();
   const focus = useFocus();
   const [subjectId, setSubjectId] = useState('');
+  const [entryId, setEntryId] = useState('');
   const chosen = subjects.some(subject => subject.id === subjectId) ? subjectId : '';
+  const studyable = entries.filter(item => (item.kind === 'task' ? !item.done : item.kind === 'exam') && (!chosen || item.subjectId === chosen));
+  const chosenEntry = studyable.find(item => item.id === entryId);
   const subjectName = (id: string) => subjects.find(subject => subject.id === id)?.name;
+  const entryTitle = (id: string) => entries.find(item => item.id === id)?.title;
+  const modeLabel = focus.mode === 'long' ? 'Pausa longa' : focus.mode === 'break' ? 'Pausa' : entryTitle(focus.entryId) ?? subjectName(focus.subjectId) ?? 'Tempo de foco';
   const running = focus.state === 'running';
 
   function toggle() {
@@ -34,8 +39,9 @@ export function Pomodoro() {
         <div className="focus-session-state"><span />{focus.status}</div>
         <div className="focus-dial" style={{ '--focus-remaining': `${focus.progress}%` } as CSSProperties}>
           <div className="focus-dial-inner">
-            {focus.mode === 'break' ? <Coffee size={22} aria-hidden="true" /> : <Timer size={22} aria-hidden="true" />}
-            <p>{focus.mode === 'break' ? 'Pausa' : subjectName(focus.subjectId) ?? 'Tempo de foco'}</p>
+            {focus.mode === 'focus' ? <Timer size={22} aria-hidden="true" /> : <Coffee size={22} aria-hidden="true" />}
+            <p>{modeLabel}</p>
+            {focus.mode === 'focus' && focus.entryId && subjectName(focus.subjectId) && <small className="focus-dial-subject">{subjectName(focus.subjectId)}</small>}
             <strong role="timer" aria-label="Tempo restante">{focus.countdown}</strong>
           </div>
         </div>
@@ -44,11 +50,17 @@ export function Pomodoro() {
             <Button onClick={toggle} icon={running ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}>{running ? 'Pausar' : 'Retomar'}</Button>
             <Button variant="secondary" onClick={workspace.pomodoro.cancel}>Cancelar sessão</Button>
           </> : <>
-            {subjects.length > 0 && <label className="orbit-field focus-subject"><span className="orbit-label">Disciplina estudada</span><select className="orbit-input" value={chosen} onChange={event => setSubjectId(event.target.value)}>
-              <option value="">Sem disciplina</option>{subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
-            </select></label>}
-            <Button onClick={() => workspace.pomodoro.start('focus', chosen)} icon={<Play size={16} aria-hidden="true" />}>Iniciar foco</Button>
-            <Button variant="secondary" onClick={() => workspace.pomodoro.start('break')}>Iniciar pausa</Button>
+            {(subjects.length > 0 || studyable.length > 0) && <div className="focus-links">
+              {subjects.length > 0 && <label className="orbit-field"><span className="orbit-label">Disciplina estudada</span><select className="orbit-input" value={chosen} onChange={event => { setSubjectId(event.target.value); setEntryId(''); }}>
+                <option value="">Sem disciplina</option>{subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
+              </select></label>}
+              {studyable.length > 0 && <label className="orbit-field"><span className="orbit-label">Tarefa ou prova</span><select className="orbit-input" value={chosenEntry?.id ?? ''} onChange={event => setEntryId(event.target.value)}>
+                <option value="">Nenhuma em especial</option>{studyable.map(item => <option value={item.id} key={item.id}>{item.kind === 'exam' ? 'Prova: ' : 'Tarefa: '}{item.title}</option>)}
+              </select></label>}
+            </div>}
+            <Button onClick={() => workspace.pomodoro.start('focus', { subjectId: chosenEntry?.subjectId || chosen, entryId: chosenEntry?.id ?? '' })} icon={<Play size={16} aria-hidden="true" />}>Iniciar foco</Button>
+            <Button variant="secondary" onClick={() => workspace.pomodoro.start('break')}>{focus.nextBreak === 'long' ? 'Iniciar pausa longa' : 'Iniciar pausa'}</Button>
+            <p className="focus-cycle">{focus.nextBreak === 'long' ? 'Ciclo completo: hora da pausa longa.' : `Sessão ${Math.min(cycle + 1, cyclesBeforeLongBreak)} de ${cyclesBeforeLongBreak} até a pausa longa.`}</p>
           </>}
         </div>
         <span className="orbit-sr-only" role="status">{focus.state === 'idle' ? `${sessions.length} sessões de foco concluídas` : running ? 'Cronômetro em andamento' : 'Cronômetro pausado'}</span>
@@ -56,7 +68,7 @@ export function Pomodoro() {
       <aside className="ws-panel focus-history" aria-labelledby="focus-history-title">
         <div className="ws-section-head"><div><h2 id="focus-history-title">Sessões recentes</h2></div><Link href="/statistics" className="ws-text-link" aria-label="Ver estatísticas"><ArrowUpRight size={16} aria-hidden="true" /></Link></div>
         {recent.length ? <ul className="focus-session-list">{recent.map((session, index) => <li key={`${session.endedAt}-${index}`}>
-          <Timer size={17} aria-hidden="true" /><span>{new Date(session.endedAt).toLocaleDateString('pt-BR')}{subjectName(session.subjectId) ? ` · ${subjectName(session.subjectId)}` : ''}</span><strong>{Math.floor(session.seconds / 60)} min</strong>
+          <Timer size={17} aria-hidden="true" /><span>{new Date(session.endedAt).toLocaleDateString('pt-BR')}{[entryTitle(session.entryId), subjectName(session.subjectId)].filter(Boolean).map(label => ` · ${label}`).join('')}</span><strong>{Math.floor(session.seconds / 60)} min</strong>
         </li>)}</ul> : <BlankSlate icon={Timer} title="Sem sessões concluídas" description="As sessões de foco completas aparecem aqui." />}
       </aside>
     </div>
@@ -64,7 +76,7 @@ export function Pomodoro() {
 }
 
 export function Settings() {
-  const { name, focusMinutes, breakMinutes, weeklyGoalMinutes } = useWorkspace();
+  const { name, focusMinutes, breakMinutes, weeklyGoalMinutes, longBreakMinutes, cyclesBeforeLongBreak } = useWorkspace();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const memoryOnly = useMemoryOnly();
@@ -75,7 +87,8 @@ export function Settings() {
     try {
       workspace.savePreferences({ name: String(data.get('name')),
         focusMinutes: Number(data.get('focusMinutes')), breakMinutes: Number(data.get('breakMinutes')),
-        weeklyGoalMinutes: Number(data.get('weeklyGoalMinutes')) });
+        weeklyGoalMinutes: Number(data.get('weeklyGoalMinutes')), longBreakMinutes: Number(data.get('longBreakMinutes')),
+        cyclesBeforeLongBreak: Number(data.get('cyclesBeforeLongBreak')) });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar as preferências.');
       return;
@@ -86,7 +99,7 @@ export function Settings() {
   return <div className="ws-page">
     <WorkspaceHeading title="Configurações" description="Ajuste seu espaço de estudos." />
     <div className="settings-layout">
-      <form className="ws-panel settings-form" key={JSON.stringify([name, focusMinutes, breakMinutes, weeklyGoalMinutes])} onSubmit={save} onChange={() => setSaved(false)}>
+      <form className="ws-panel settings-form" key={JSON.stringify([name, focusMinutes, breakMinutes, weeklyGoalMinutes, longBreakMinutes, cyclesBeforeLongBreak])} onSubmit={save} onChange={() => setSaved(false)}>
         <section aria-labelledby="settings-profile">
           <h2 id="settings-profile">Perfil</h2>
           <Input label="Nome de exibição" name="name" defaultValue={name} maxLength={limits.displayName} />
@@ -96,6 +109,8 @@ export function Settings() {
           <div className="settings-fields">
             <Input label="Foco (minutos)" name="focusMinutes" type="number" defaultValue={focusMinutes} min="1" max="120" required />
             <Input label="Pausa (minutos)" name="breakMinutes" type="number" defaultValue={breakMinutes} min="1" max="60" required />
+            <Input label="Pausa longa (minutos)" name="longBreakMinutes" type="number" defaultValue={longBreakMinutes} min="1" max="90" required />
+            <Input label="Sessões até a pausa longa" name="cyclesBeforeLongBreak" type="number" defaultValue={cyclesBeforeLongBreak} min="2" max="8" required />
           </div>
         </section>
         <section aria-labelledby="settings-goal">

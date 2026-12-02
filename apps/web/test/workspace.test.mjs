@@ -144,7 +144,7 @@ test('focus pause/resume excludes paused time and records one completed session'
   workspace.refresh();
   workspace.pomodoro.pause();
   assert.equal(workspace.read().focus, null);
-  assert.deepEqual(load().read().sessions, [{ seconds: 60, endedAt: time.now(), subjectId: '' }]);
+  assert.deepEqual(load().read().sessions, [{ seconds: 60, endedAt: time.now(), subjectId: '', entryId: '' }]);
   stop();
   assert.equal(time.pending(), 0);
 });
@@ -173,7 +173,7 @@ test('reopening an expired session settles it once, at its original deadline', (
   const stop = restored.pomodoro.watch();
   restored.refresh();
   workspace.refresh();
-  assert.deepEqual(restored.read().sessions, [{ seconds: 1500, endedAt: deadline, subjectId: '' }]);
+  assert.deepEqual(restored.read().sessions, [{ seconds: 1500, endedAt: deadline, subjectId: '', entryId: '' }]);
   assert.equal(workspace.read().sessions.length, 1);
   stop();
 });
@@ -202,7 +202,7 @@ test('expired pause/cancel and delayed timer wakeups preserve completed focus', 
     time.jump(120_000);
     workspace.pomodoro[action]();
     assert.equal(workspace.read().focus, null);
-    assert.deepEqual(workspace.read().sessions, [{ seconds: 60, endedAt: deadline, subjectId: '' }]);
+    assert.deepEqual(workspace.read().sessions, [{ seconds: 60, endedAt: deadline, subjectId: '', entryId: '' }]);
     stop();
   }
 });
@@ -257,7 +257,7 @@ test('focus reading takes status and countdown from the same snapshot', () => {
 test('focus reading is the same interface for idle, running and paused, with the injected clock', () => {
   const { workspace, time } = setup();
   workspace.savePreferences({ name: '', focusMinutes: 2, breakMinutes: 1 });
-  assert.deepEqual(workspace.pomodoro.read(), { state: 'idle', mode: 'focus', subjectId: '', remaining: 120, progress: 100, countdown: '02:00', status: 'Pronto para começar' });
+  assert.deepEqual(workspace.pomodoro.read(), { state: 'idle', mode: 'focus', subjectId: '', entryId: '', nextBreak: 'break', remaining: 120, progress: 100, countdown: '02:00', status: 'Pronto para começar' });
   workspace.pomodoro.start('focus');
   time.jump(30_500);
   const reading = workspace.pomodoro.read();
@@ -357,4 +357,40 @@ test('exams keep time, weight, grade, maximum and topics; tasks never carry exam
   assert.deepEqual([task.time, task.weight, task.grade, task.topics], ['', null, null, '']);
   assert.throws(() => workspace.saveEntry({ kind: 'exam', title: 'P2', date: '2026-12-02', subjectId: '', grade: 11, maxGrade: 10 }), /entre 0 e 10/);
   assert.equal(workspace.saveEntry({ kind: 'exam', title: 'P3', date: '2026-12-03', subjectId: '', time: '25:00' }).time, '');
+});
+
+test('the configured number of focus sessions earns a long break, which restarts the cycle', () => {
+  const { workspace, time } = setup();
+  workspace.savePreferences({ name: '', focusMinutes: 1, breakMinutes: 1, longBreakMinutes: 3, cyclesBeforeLongBreak: 2 });
+  const stop = workspace.pomodoro.watch();
+  const focusThenBreak = () => {
+    workspace.pomodoro.start('focus');
+    time.advance(60_000);
+    workspace.pomodoro.start('break');
+    const mode = workspace.read().focus.mode;
+    time.advance(workspace.read().focus.seconds * 1000);
+    return mode;
+  };
+  assert.equal(workspace.pomodoro.read().nextBreak, 'break');
+  assert.equal(focusThenBreak(), 'break');
+  assert.equal(focusThenBreak(), 'long');
+  assert.equal(workspace.read().cycle, 0);
+  assert.equal(focusThenBreak(), 'break');
+  assert.equal(workspace.read().sessions.length, 3);
+  stop();
+});
+
+test('a focus session can study a task or exam; removing it keeps the session without the link', () => {
+  const { workspace, time } = setup();
+  workspace.savePreferences({ name: '', focusMinutes: 1, breakMinutes: 1 });
+  const subject = workspace.saveSubject({ name: 'Física', teacher: '' });
+  const exam = workspace.saveEntry({ kind: 'exam', title: 'P1', date: '2026-12-01', subjectId: subject.id });
+  const stop = workspace.pomodoro.watch();
+  workspace.pomodoro.start('focus', { subjectId: subject.id, entryId: exam.id });
+  assert.equal(workspace.pomodoro.read().entryId, exam.id);
+  time.advance(60_000);
+  assert.deepEqual(workspace.read().sessions.map(item => [item.subjectId, item.entryId]), [[subject.id, exam.id]]);
+  workspace.removeEntry(exam.id);
+  assert.deepEqual(workspace.read().sessions.map(item => [item.subjectId, item.entryId]), [[subject.id, '']]);
+  stop();
 });

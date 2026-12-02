@@ -1,16 +1,24 @@
 export interface Focus {
-  mode: 'focus' | 'break';
+  /** Foco, pausa curta ou pausa longa. */
+  mode: 'focus' | 'break' | 'long';
   /** Subject estudada nesta sessão; vazio quando não vinculada. */
   subjectId: string;
+  /** Tarefa ou prova estudada nesta sessão; vazio quando não vinculada. */
+  entryId: string;
   seconds: number;
   remaining: number;
   endsAt: number | null;
 }
-export interface StudySession { endedAt: number; seconds: number; subjectId: string }
+export interface StudySession { endedAt: number; seconds: number; subjectId: string; entryId: string }
 interface FocusState {
   focus: Focus | null;
   focusMinutes: number;
   breakMinutes: number;
+  longBreakMinutes: number;
+  /** Sessões de foco antes de uma pausa longa. */
+  cyclesBeforeLongBreak: number;
+  /** Sessões de foco concluídas desde a última pausa longa. */
+  cycle: number;
   sessions: StudySession[];
 }
 export interface Clock {
@@ -28,6 +36,9 @@ export interface FocusReading {
   state: 'idle' | 'running' | 'paused';
   mode: Focus['mode'];
   subjectId: string;
+  entryId: string;
+  /** Pausa que o botão de pausa vai iniciar agora. */
+  nextBreak: 'break' | 'long';
   /** Segundos restantes; parado, a duração de foco configurada. */
   remaining: number;
   /** Percentual restante, de 100 a 0. */
@@ -39,16 +50,17 @@ export interface FocusReading {
 const statusLabels = { idle: 'Pronto para começar', running: 'Em andamento', paused: 'Pausado' };
 
 /** Leitura do Pomodoro em um instante: o que a tela mostra e o que os testes verificam. */
-export function readFocus({ focus, focusMinutes }: FocusState, now: number): FocusReading {
+export function readFocus({ focus, focusMinutes, cycle, cyclesBeforeLongBreak }: FocusState, now: number): FocusReading {
   const state = !focus ? 'idle' : focus.endsAt === null ? 'paused' : 'running';
   const remaining = focus ? secondsRemaining(focus, now) : focusMinutes * 60;
-  return { state, mode: focus?.mode ?? 'focus', subjectId: focus?.subjectId ?? '', remaining,
+  return { state, mode: focus?.mode ?? 'focus', subjectId: focus?.subjectId ?? '', entryId: focus?.entryId ?? '',
+    nextBreak: cycle >= cyclesBeforeLongBreak ? 'long' : 'break', remaining,
     progress: focus ? Math.min(100, (remaining / focus.seconds) * 100) : 100,
     countdown: `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`,
     status: statusLabels[state] };
 }
 
-const sameReading = (a: FocusReading, b: FocusReading) => a.state === b.state && a.mode === b.mode && a.subjectId === b.subjectId && a.remaining === b.remaining && a.progress === b.progress;
+const sameReading = (a: FocusReading, b: FocusReading) => a.state === b.state && a.mode === b.mode && a.subjectId === b.subjectId && a.entryId === b.entryId && a.nextBreak === b.nextBreak && a.remaining === b.remaining && a.progress === b.progress;
 
 // Persistence belongs to the workspace; transitions and deadlines belong here.
 export function createPomodoro<State extends FocusState>(dependencies: Clock & {
@@ -74,8 +86,9 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
     update(state => {
       const focus = state.focus;
       if (!focus || focus.endsAt === null || focus.endsAt > now()) return state;
-      return { ...state, focus: null, sessions: focus.mode === 'focus'
-        ? [...state.sessions, { endedAt: focus.endsAt, seconds: focus.seconds, subjectId: focus.subjectId }] : state.sessions };
+      if (focus.mode !== 'focus') return { ...state, focus: null };
+      return { ...state, focus: null, cycle: state.cycle + 1,
+        sessions: [...state.sessions, { endedAt: focus.endsAt, seconds: focus.seconds, subjectId: focus.subjectId, entryId: focus.entryId }] };
     });
   }
   function refresh() {
@@ -102,11 +115,15 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
         if (!watching && timer !== undefined) { unschedule(timer); timer = undefined; }
       };
     },
-    start(mode: Focus['mode'], subjectId = '') {
+    /** Inicia foco (vinculado a uma Subject e, opcionalmente, a uma tarefa ou prova) ou pausa; a pausa vira longa ao fim do ciclo. */
+    start(requested: 'focus' | 'break', link: { subjectId?: string; entryId?: string } = {}) {
       change(state => {
         if (state.focus) return state;
-        const seconds = (mode === 'focus' ? state.focusMinutes : state.breakMinutes) * 60;
-        return { ...state, focus: { mode, subjectId: mode === 'focus' ? subjectId : '', seconds, remaining: seconds, endsAt: now() + seconds * 1000 } };
+        const mode: Focus['mode'] = requested === 'break' && state.cycle >= state.cyclesBeforeLongBreak ? 'long' : requested;
+        const seconds = (mode === 'focus' ? state.focusMinutes : mode === 'long' ? state.longBreakMinutes : state.breakMinutes) * 60;
+        const linked = mode === 'focus';
+        return { ...state, cycle: mode === 'long' ? 0 : state.cycle,
+          focus: { mode, subjectId: linked ? link.subjectId ?? '' : '', entryId: linked ? link.entryId ?? '' : '', seconds, remaining: seconds, endsAt: now() + seconds * 1000 } };
       });
     },
     pause() {

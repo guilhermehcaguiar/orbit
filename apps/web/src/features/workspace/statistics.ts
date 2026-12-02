@@ -121,12 +121,12 @@ function measure(workspace: Workspace, today: string, days: Period) {
   const focusBySubject = new Map<string, number>();
   for (const session of current) focusBySubject.set(session.subjectId, (focusBySubject.get(session.subjectId) ?? 0) + session.seconds / 60);
   const recentFrom = addDays(today, -13);
-  const recentFocus = (subjectId: string) => minutesOf(sessions.filter(session => session.subjectId === subjectId && inRange(sessionDay(session), recentFrom, today)));
 
   const exams = entries.filter(item => item.kind === 'exam' && item.date >= today && daysBetween(today, item.date) <= 30)
     .sort((a, b) => a.date.localeCompare(b.date)).map(item => {
       const subject = subjects.find(candidate => candidate.id === item.subjectId);
-      const focus14 = item.subjectId ? recentFocus(item.subjectId) : 0;
+      const focus14 = minutesOf(sessions.filter(session => ((item.subjectId && session.subjectId === item.subjectId) || session.entryId === item.id)
+        && inRange(sessionDay(session), recentFrom, today)));
       const pendingTasks = tasks.filter(task => !task.done && task.subjectId && task.subjectId === item.subjectId).length;
       const daysUntil = daysBetween(today, item.date);
       // Preparo: foco na disciplina nas últimas duas semanas, mais exigente conforme a prova se aproxima.

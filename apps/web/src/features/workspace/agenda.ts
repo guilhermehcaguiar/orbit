@@ -18,6 +18,8 @@ export interface AgendaEntry extends Entry {
   route: string;
   /** Tarefa aberta com prazo anterior ao Dia local. Provas e eventos passados não ficam em atraso. */
   overdue: boolean;
+  /** Minutos de foco registrados nesta tarefa ou prova. */
+  focusMinutes: number;
 }
 
 export type TaskFilter = 'all' | 'pending' | 'done';
@@ -27,9 +29,12 @@ const isOverdue = (item: Entry, today: string) => Boolean(today) && item.kind ==
 const isPast = (item: Entry, today: string) => Boolean(today) && item.date !== '' && item.date < today;
 const isUpcoming = (item: Entry, today: string) => Boolean(today) && item.date >= today;
 
-function decorator(subjects: Subject[], today: string) {
+function decorator(subjects: Subject[], today: string, sessions: { entryId: string; seconds: number }[] = []) {
   const names = new Map(subjects.map(subject => [subject.id, subject.name]));
+  const focus = new Map<string, number>();
+  for (const session of sessions) if (session.entryId) focus.set(session.entryId, (focus.get(session.entryId) ?? 0) + session.seconds);
   return (item: Entry): AgendaEntry => ({ ...item,
+    focusMinutes: Math.floor((focus.get(item.id) ?? 0) / 60),
     subjectName: names.get(item.subjectId) ?? '',
     kindName: entryKinds[item.kind].name,
     route: entryKinds[item.kind].route,
@@ -66,7 +71,7 @@ export function readReminders({ entries, subjects }: Workspace, today: string) {
     .sort(byDate).slice(0, 5).map(decorator(subjects, today));
 }
 
-export function readEntries({ entries, subjects }: Workspace, kind: 'task' | 'exam', filter: TaskFilter | ExamFilter, today: string) {
+export function readEntries({ entries, subjects, sessions }: Workspace, kind: 'task' | 'exam', filter: TaskFilter | ExamFilter, today: string) {
   const matches = (item: Entry) => {
     if (item.kind !== kind) return false;
     switch (filter) {
@@ -77,7 +82,7 @@ export function readEntries({ entries, subjects }: Workspace, kind: 'task' | 'ex
       default: return true;
     }
   };
-  return entries.filter(matches).sort(byDate).map(decorator(subjects, today));
+  return entries.filter(matches).sort(byDate).map(decorator(subjects, today, sessions));
 }
 
 export function moveMonth(month: string, delta: number) {

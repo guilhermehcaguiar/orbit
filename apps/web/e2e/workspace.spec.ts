@@ -174,3 +174,27 @@ test('prova guarda horário, peso, nota e tópicos e a nota aparece nas estatís
   await expect(page.locator('.grade-list')).toContainText('8,5/10');
   await expect(page.getByRole('row', { name: /Cálculo I/ })).toContainText('8,5');
 });
+
+test('Pomodoro estuda uma tarefa específica, conta o tempo nela e oferece pausa longa ao fim do ciclo', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-27T12:00:00-03:00') });
+  await subject(page);
+  await page.goto('/tasks');
+  await page.getByRole('region', { name: 'Suas tarefas', exact: true }).getByRole('button', { name: 'Nova tarefa', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Título', { exact: true }).fill('Lista de limites');
+  await page.getByRole('dialog').getByRole('combobox', { name: 'Disciplina', exact: true }).selectOption({ label: 'Cálculo I' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar tarefa', exact: true }).click();
+  await page.goto('/settings');
+  await page.getByLabel('Foco (minutos)', { exact: true }).fill('1');
+  await page.getByLabel('Sessões até a pausa longa', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Salvar preferências', exact: true }).click();
+  await page.goto('/pomodoro');
+  await page.getByRole('combobox', { name: 'Tarefa ou prova', exact: true }).selectOption({ label: 'Tarefa: Lista de limites' });
+  await page.getByRole('button', { name: 'Iniciar foco', exact: true }).click();
+  await expect(page.locator('.focus-dial-inner p')).toHaveText('Lista de limites');
+  await page.clock.fastForward('01:00');
+  await page.getByRole('button', { name: 'Iniciar foco', exact: true }).click();
+  await page.clock.fastForward('01:00');
+  await expect(page.getByRole('button', { name: 'Iniciar pausa longa', exact: true })).toBeVisible();
+  await page.goto('/tasks');
+  await expect(page.locator('.entry-row', { hasText: 'Lista de limites' })).toContainText('2 min de foco');
+});

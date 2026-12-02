@@ -198,7 +198,7 @@ export function Organizer({ kind }: { kind: EntryKind }) {
         return <li key={item.id} className={item.done ? 'entry-row entry-done' : 'entry-row'}>
           {kind === 'task' ? <button className="task-toggle" aria-pressed={item.done} aria-label={`${item.done ? 'Reabrir' : 'Concluir'} ${item.title}`} onClick={() => toggle(item)} type="button">{item.done && <Check size={16} aria-hidden="true" />}</button> :
             <span className="entry-icon" data-kind={item.kind}><Icon size={19} aria-hidden="true" /></span>}
-          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', item.subjectName, item.kind === 'exam' && item.weight !== null ? `peso ${item.weight}%` : ''].filter(Boolean).join(' · ') || 'Sem disciplina'}</p>
+          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', item.subjectName, item.kind === 'exam' && item.weight !== null ? `peso ${item.weight}%` : '', item.focusMinutes ? `${item.focusMinutes} min de foco` : ''].filter(Boolean).join(' · ') || 'Sem disciplina'}</p>
             {item.kind === 'exam' && item.topics && kind === 'exam' && <p className="entry-topics">{item.topics}</p>}</div>
           <div className="entry-date" data-overdue={Boolean(due)}><span>{displayDate(item.date)}{item.time && ` · ${item.time}`}</span>{due ? <small>Em atraso</small> : item.done ? <small>Concluída</small> : item.kind === 'exam' && item.grade !== null ? <small className="entry-grade">Nota {formatGrade(item.grade)}/{formatGrade(item.maxGrade)}</small> : null}</div>
           <div className="ws-icon-actions">

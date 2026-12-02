@@ -106,7 +106,7 @@ test('the workspace records completion time, creation time and the subject of ea
   workspace.savePreferences({ name: '', focusMinutes: 1, breakMinutes: 1, weeklyGoalMinutes: 120 });
   assert.equal(workspace.read().weeklyGoalMinutes, 120);
   const stop = workspace.pomodoro.watch();
-  workspace.pomodoro.start('focus', subject.id);
+  workspace.pomodoro.start('focus', { subjectId: subject.id });
   time.advance(60_000);
   assert.equal(workspace.read().sessions[0].subjectId, subject.id);
   workspace.removeSubject(subject.id);

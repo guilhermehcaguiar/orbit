@@ -41,7 +41,7 @@ export function Dashboard() {
       </section>
       <section className="ws-panel home-focus" aria-labelledby="home-focus">
         <h2 id="home-focus"><Timer size={18} aria-hidden="true" /> Pomodoro</h2>
-        <div className="home-focus-reading"><strong>{focus.state === 'idle' ? `${focusMinutes} min` : focus.status}</strong><p>{focus.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
+        <div className="home-focus-reading"><strong>{focus.state === 'idle' ? `${focusMinutes} min` : focus.status}</strong><p>{focus.mode === 'long' ? 'Pausa longa' : focus.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
         <Link className="orbit-button orbit-button--secondary" href="/pomodoro"><Play size={16} aria-hidden="true" /> Abrir cronômetro</Link>
       </section>
     </div>

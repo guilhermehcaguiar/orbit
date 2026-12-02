@@ -31,6 +31,9 @@ export interface Workspace {
   breakMinutes: number;
   /** Meta semanal de foco, em minutos. */
   weeklyGoalMinutes: number;
+  longBreakMinutes: number;
+  cyclesBeforeLongBreak: number;
+  cycle: number;
   subjects: Subject[];
   entries: Entry[];
   sessions: StudySession[];
@@ -38,7 +41,7 @@ export interface Workspace {
 }
 export const workspaceKey = 'orbit.workspace.v1';
 export const initialWorkspace: Workspace = {
-  name: '', focusMinutes: 25, breakMinutes: 5, weeklyGoalMinutes: 300,
+  name: '', focusMinutes: 25, breakMinutes: 5, weeklyGoalMinutes: 300, longBreakMinutes: 15, cyclesBeforeLongBreak: 4, cycle: 0,
   subjects: [], entries: [], sessions: [], focus: null,
 };
 function object(value: unknown): value is Record<string, unknown> {
@@ -126,19 +129,23 @@ function decode(raw: string | null): Workspace {
   for (const item of Array.isArray(saved.sessions) ? saved.sessions : []) {
     if (object(item) && positive(item.endedAt) && positive(item.seconds) && item.seconds <= 7200) {
       sessions.push({ endedAt: item.endedAt, seconds: item.seconds,
-        subjectId: typeof item.subjectId === 'string' && ids.has(item.subjectId) ? item.subjectId : '' });
+        subjectId: typeof item.subjectId === 'string' && ids.has(item.subjectId) ? item.subjectId : '',
+        entryId: typeof item.entryId === 'string' && entryIds.has(item.entryId) ? item.entryId : '' });
     }
   }
   const candidate = saved.focus;
   const focus: Focus | null = object(candidate)
-    && (candidate.mode === 'focus' || candidate.mode === 'break')
+    && (candidate.mode === 'focus' || candidate.mode === 'break' || candidate.mode === 'long')
     && positive(candidate.seconds) && candidate.seconds <= 7200
     && positive(candidate.remaining) && candidate.remaining <= candidate.seconds
     && (candidate.endsAt === null || positive(candidate.endsAt))
     ? { mode: candidate.mode, seconds: candidate.seconds, remaining: candidate.remaining, endsAt: candidate.endsAt,
-      subjectId: typeof candidate.subjectId === 'string' && ids.has(candidate.subjectId) ? candidate.subjectId : '' } : null;
+      subjectId: typeof candidate.subjectId === 'string' && ids.has(candidate.subjectId) ? candidate.subjectId : '',
+      entryId: typeof candidate.entryId === 'string' && entryIds.has(candidate.entryId) ? candidate.entryId : '' } : null;
   return { name: text(saved.name, limits.displayName), focusMinutes: minutes(saved.focusMinutes, 25, 120),
     breakMinutes: minutes(saved.breakMinutes, 5, 60), weeklyGoalMinutes: minutes(saved.weeklyGoalMinutes, 300, 3000),
+    longBreakMinutes: minutes(saved.longBreakMinutes, 15, 90), cyclesBeforeLongBreak: Math.max(2, minutes(saved.cyclesBeforeLongBreak, 4, 8)),
+    cycle: typeof saved.cycle === 'number' && Number.isInteger(saved.cycle) && saved.cycle >= 0 && saved.cycle <= 20 ? saved.cycle : 0,
     subjects, entries, sessions, focus };
 }
 
@@ -221,12 +228,18 @@ export function createWorkspace(dependencies: Clock & {
       });
       return entry as Entry;
     },
-    removeEntry(id: string) { update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id) })); },
+    removeEntry(id: string) {
+      update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id),
+        sessions: current.sessions.map(item => item.entryId === id ? { ...item, entryId: '' } : item),
+        focus: current.focus?.entryId === id ? { ...current.focus, entryId: '' } : current.focus }));
+    },
     toggleTask(id: string) {
       update(current => ({ ...current, entries: current.entries.map(item => item.id === id && item.kind === 'task'
         ? { ...item, done: !item.done, completedAt: item.done ? null : dependencies.now() } : item) }));
     },
-    savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number; weeklyGoalMinutes?: number }) {
+    savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number; weeklyGoalMinutes?: number; longBreakMinutes?: number; cyclesBeforeLongBreak?: number }) {
+      if (input.longBreakMinutes !== undefined && minutes(input.longBreakMinutes, 0, 90) === 0) throw new Error('Informe uma pausa longa entre 1 e 90 minutos.');
+      if (input.cyclesBeforeLongBreak !== undefined && (minutes(input.cyclesBeforeLongBreak, 0, 8) < 2)) throw new Error('Informe de 2 a 8 sessões antes da pausa longa.');
       if (minutes(input.focusMinutes, 0, 120) === 0 || minutes(input.breakMinutes, 0, 60) === 0) throw new Error('Informe durações inteiras dentro dos limites.');
       if (input.weeklyGoalMinutes !== undefined && minutes(input.weeklyGoalMinutes, 0, 3000) === 0) throw new Error('Informe uma meta semanal entre 1 e 3000 minutos.');
       update(current => ({ ...current, ...input, name: text(input.name, limits.displayName) }));

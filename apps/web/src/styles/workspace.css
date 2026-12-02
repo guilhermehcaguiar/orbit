@@ -121,7 +121,7 @@
 /* Focus, plan, analytics and preferences */
 .focus-layout, .stats-layout, .settings-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr); align-items: start; gap: 16px; }
 .focus-main { --focus-ink: var(--orbit-primary-text); --focus-ring-color: var(--orbit-secondary); display: grid; gap: 20px; justify-items: center; padding: clamp(20px, 4vw, 42px); text-align: center; }
-.focus-main[data-mode='break'] { --focus-ink: var(--orbit-accent); --focus-ring-color: var(--orbit-accent); }
+.focus-main[data-mode='break'], .focus-main[data-mode='long'] { --focus-ink: var(--orbit-accent); --focus-ring-color: var(--orbit-accent); }
 .focus-session-state { display: flex; align-items: center; gap: 7px; color: var(--orbit-muted); font-size: .875rem; }
 .focus-session-state > span { width: 7px; height: 7px; border-radius: 50%; background: var(--focus-ink); }
 .focus-dial { display: grid; place-items: center; padding: 3px; width: min(100%, 288px); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(var(--focus-ring-color) var(--focus-remaining), var(--orbit-border) 0); }
@@ -258,7 +258,6 @@
 .readiness-status[data-status='good'] { color: var(--orbit-success); }
 .readiness-status[data-status='warning'] { color: var(--orbit-warning); }
 .readiness-status[data-status='critical'] { color: var(--orbit-danger); }
-.focus-subject { width: 100%; }
 @media (max-width: 900px) {
   .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-columns { grid-template-columns: minmax(0, 1fr); }
@@ -278,3 +277,6 @@
 .grade-list .bar-name { display: grid; white-space: normal; }
 .grade-list .bar-name small { color: var(--orbit-muted); font-size: .6875rem; }
 .grade-list li { grid-template-columns: minmax(110px, 12rem) 1fr auto; }
+.focus-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; width: 100%; }
+.focus-cycle { width: 100%; text-align: center; color: var(--orbit-muted); font-size: .75rem; }
+.focus-dial-subject { color: var(--orbit-muted); font-size: .75rem; }
