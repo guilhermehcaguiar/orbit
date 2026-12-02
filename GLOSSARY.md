@@ -17,7 +17,7 @@ Registro acadêmico de um **Workspace**, classificado como tarefa, prova ou even
 **Entry** que pode ser concluído e reaberto, com prazo opcional.
 
 **Exam (Prova)**:
-**Entry** que representa uma avaliação em uma data obrigatória.
+**Entry** que representa uma avaliação em uma data obrigatória, com horário, peso na média da **Subject**, nota máxima, nota obtida e tópicos cobrados opcionais. A média da disciplina usa a escala de 0 a 10 e pondera pelos pesos quando existem.
 
 **Event (Evento)**:
 **Entry** com data obrigatória que representa um compromisso no calendário.

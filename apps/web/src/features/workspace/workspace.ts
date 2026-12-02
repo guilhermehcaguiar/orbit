@@ -14,6 +14,16 @@ export interface Entry {
   completedAt: number | null;
   /** Quando o registro foi criado; nulo nos registros anteriores a este campo. */
   createdAt: number | null;
+  /** Horário `HH:MM` de provas e eventos; vazio quando não informado. */
+  time: string;
+  /** Prova: peso na média da disciplina, de 0 a 100; nulo sem peso definido. */
+  weight: number | null;
+  /** Prova: nota obtida, de 0 até `maxGrade`; nula antes do resultado. */
+  grade: number | null;
+  /** Prova: nota máxima; 10 por padrão. */
+  maxGrade: number;
+  /** Prova: tópicos cobrados. */
+  topics: string;
 }
 export interface Workspace {
   name: string;
@@ -48,11 +58,15 @@ function validDate(value: unknown): value is string {
 function entryKind(value: unknown): value is EntryKind {
   return value === 'task' || value === 'exam' || value === 'event';
 }
+/** Número entre 0 e `maximum`, com até duas casas decimais. */
+function score(value: unknown, maximum: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maximum && Math.round(value * 100) === value * 100;
+}
 function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 /** Limites de texto do Workspace, também usados pelos formulários. */
-export const limits = { subjectName: 100, teacher: 100, entryTitle: 140, displayName: 60 } as const;
+export const limits = { subjectName: 100, teacher: 100, entryTitle: 140, displayName: 60, topics: 600 } as const;
 
 type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -69,11 +83,20 @@ function checkEntry(input: Record<string, unknown>, subjectIds: ReadonlySet<stri
   if (!title) return { ok: false, error: 'Informe um título.' };
   const { kind, date } = input;
   if (!entryKind(kind) || !(validDate(date) || (kind === 'task' && date === ''))) return { ok: false, error: 'Informe uma data válida.' };
+  const time = typeof input.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) && kind !== 'task' ? input.time : '';
+  const exam = kind === 'exam';
+  const maxGrade = exam && score(input.maxGrade, 1000) && input.maxGrade > 0 ? input.maxGrade : 10;
+  const weight = exam && score(input.weight, 100) ? input.weight : null;
+  const grade = exam && score(input.grade, maxGrade) ? input.grade : null;
+  if (exam && input.grade !== null && input.grade !== undefined && input.grade !== '' && grade === null) {
+    return { ok: false, error: `Informe uma nota entre 0 e ${maxGrade}.` };
+  }
   return { ok: true, value: { kind, title, date: date as string,
     subjectId: typeof input.subjectId === 'string' && subjectIds.has(input.subjectId) ? input.subjectId : '',
     done: kind === 'task' && input.done === true,
     completedAt: kind === 'task' && input.done === true && positive(input.completedAt) ? input.completedAt : null,
-    createdAt: positive(input.createdAt) ? input.createdAt : null } };
+    createdAt: positive(input.createdAt) ? input.createdAt : null,
+    time, weight, grade, maxGrade, topics: exam ? text(input.topics, limits.topics) : '' } };
 }
 
 function decode(raw: string | null): Workspace {
@@ -181,7 +204,8 @@ export function createWorkspace(dependencies: Clock & {
         sessions: current.sessions.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
         focus: current.focus?.subjectId === id ? { ...current.focus, subjectId: '' } : current.focus }));
     },
-    saveEntry(input: { id?: string; kind: EntryKind; title: string; date: string; subjectId: string }) {
+    saveEntry(input: { id?: string; kind: EntryKind; title: string; date: string; subjectId: string;
+      time?: string; weight?: number | null; grade?: number | null; maxGrade?: number; topics?: string }) {
       const id = input.id ?? uuid();
       let entry: Entry | undefined;
       update(current => {

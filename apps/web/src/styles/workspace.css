@@ -269,3 +269,12 @@
   .readiness-list li { grid-template-columns: 1fr; gap: 6px; }
   .bar-list li { grid-template-columns: minmax(70px, 6rem) 1fr auto; gap: 8px; }
 }
+.ws-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ws-form-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ws-textarea { min-height: 84px; padding-block: 10px; resize: vertical; line-height: 1.45; }
+.entry-topics { margin-top: 2px; color: var(--orbit-muted); font-size: .75rem; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.entry-grade { color: var(--orbit-text); font-weight: 600; }
+@media (max-width: 560px) { .ws-form-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.grade-list .bar-name { display: grid; white-space: normal; }
+.grade-list .bar-name small { color: var(--orbit-muted); font-size: .6875rem; }
+.grade-list li { grid-template-columns: minmax(110px, 12rem) 1fr auto; }

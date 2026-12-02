@@ -112,6 +112,8 @@ export function Subjects() {
   </div>;
 }
 
+const formatGrade = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+
 const labels = {
   task: { title: 'Tarefas', create: 'Nova tarefa', singular: 'tarefa', date: 'Prazo', icon: ListTodo },
   exam: { title: 'Provas', create: 'Nova prova', singular: 'prova', date: 'Data da prova', icon: ClipboardList },
@@ -151,8 +153,10 @@ export function Organizer({ kind }: { kind: EntryKind }) {
     const data = new FormData(event.currentTarget);
     let entry: Entry;
     try {
+      const number = (name: string) => { const value = String(data.get(name) ?? '').trim().replace(',', '.'); return value === '' ? null : Number(value); };
       entry = workspace.saveEntry({ id: editing?.id, kind, title: String(data.get('title')),
-        date: String(data.get('date')), subjectId: String(data.get('subjectId')) });
+        date: String(data.get('date')), subjectId: String(data.get('subjectId')), time: String(data.get('time') ?? ''),
+        weight: number('weight'), grade: number('grade'), maxGrade: number('maxGrade') ?? 10, topics: String(data.get('topics') ?? '') });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar o registro.');
       return;
@@ -194,8 +198,9 @@ export function Organizer({ kind }: { kind: EntryKind }) {
         return <li key={item.id} className={item.done ? 'entry-row entry-done' : 'entry-row'}>
           {kind === 'task' ? <button className="task-toggle" aria-pressed={item.done} aria-label={`${item.done ? 'Reabrir' : 'Concluir'} ${item.title}`} onClick={() => toggle(item)} type="button">{item.done && <Check size={16} aria-hidden="true" />}</button> :
             <span className="entry-icon" data-kind={item.kind}><Icon size={19} aria-hidden="true" /></span>}
-          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', item.subjectName].filter(Boolean).join(' · ') || 'Sem disciplina'}</p></div>
-          <div className="entry-date" data-overdue={Boolean(due)}><span>{displayDate(item.date)}</span>{due ? <small>Em atraso</small> : item.done ? <small>Concluída</small> : null}</div>
+          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', item.subjectName, item.kind === 'exam' && item.weight !== null ? `peso ${item.weight}%` : ''].filter(Boolean).join(' · ') || 'Sem disciplina'}</p>
+            {item.kind === 'exam' && item.topics && kind === 'exam' && <p className="entry-topics">{item.topics}</p>}</div>
+          <div className="entry-date" data-overdue={Boolean(due)}><span>{displayDate(item.date)}{item.time && ` · ${item.time}`}</span>{due ? <small>Em atraso</small> : item.done ? <small>Concluída</small> : item.kind === 'exam' && item.grade !== null ? <small className="entry-grade">Nota {formatGrade(item.grade)}/{formatGrade(item.maxGrade)}</small> : null}</div>
           <div className="ws-icon-actions">
             {kind === item.kind ? <>
               <IconButton label={`Editar ${item.title}`} onClick={() => openEditor(item)}><Pencil size={16} aria-hidden="true" /></IconButton>
@@ -216,10 +221,21 @@ export function Organizer({ kind }: { kind: EntryKind }) {
     {editor && <EditorDialog title={editing ? `Editar ${words.singular}` : words.create} onClose={() => setEditor(null)} focusField>
       <form className="ws-form" onSubmit={save}>
         <Input label="Título" name="title" defaultValue={editing?.title} maxLength={limits.entryTitle} required error={error || undefined} onChange={() => setError('')} />
-        <Input label={words.date} name="date" type="date" defaultValue={editing?.date ?? (isCalendar ? selectedDate : '')} required={kind !== 'task'} />
+        <div className={kind === 'task' ? undefined : 'ws-form-row'}>
+          <Input label={words.date} name="date" type="date" defaultValue={editing?.date ?? (isCalendar ? selectedDate : '')} required={kind !== 'task'} />
+          {kind !== 'task' && <Input label="Horário" name="time" type="time" defaultValue={editing?.time ?? ''} />}
+        </div>
         <label className="orbit-field"><span className="orbit-label">Disciplina</span><select className="orbit-input" name="subjectId" defaultValue={editing?.subjectId ?? ''}>
           <option value="">Sem disciplina</option>{subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}
         </select></label>
+        {kind === 'exam' && <>
+          <div className="ws-form-row ws-form-row-3">
+            <Input label="Peso (%)" name="weight" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" defaultValue={editing?.weight?.toLocaleString('pt-BR') ?? ''} />
+            <Input label="Nota máxima" name="maxGrade" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" defaultValue={(editing?.maxGrade ?? 10).toLocaleString('pt-BR')} />
+            <Input label="Nota obtida" name="grade" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" defaultValue={editing?.grade?.toLocaleString('pt-BR') ?? ''} />
+          </div>
+          <label className="orbit-field"><span className="orbit-label">Tópicos cobrados</span><textarea className="orbit-input ws-textarea" name="topics" rows={3} maxLength={limits.topics} defaultValue={editing?.topics ?? ''} placeholder="Ex.: limites, derivadas e regra da cadeia" /></label>
+        </>}
         <span className="orbit-sr-only" role="alert">{error}</span>
         <div className="ws-form-actions"><Button variant="secondary" onClick={() => setEditor(null)}>Cancelar</Button><Button type="submit">{editing ? 'Salvar alterações' : `Adicionar ${words.singular}`}</Button></div>
       </form>

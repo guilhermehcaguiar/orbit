@@ -119,17 +119,32 @@ function Exams({ stats }: { stats: Statistics }) {
   </section>;
 }
 
+const grade = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+function Grades({ stats }: { stats: Statistics }) {
+  const { results, average } = stats.grades;
+  if (!results.length) return null;
+  return <section className="ws-panel stats-grades" aria-labelledby="stats-grades">
+    <div className="ws-section-head"><div><h2 id="stats-grades">Notas</h2><p>Média geral {average === null ? '—' : grade(average)} em escala de 0 a 10</p></div><Link href="/exams" className="ws-text-link">Provas <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
+    <ul className="bar-list grade-list">{results.slice(0, 8).map(result => <li key={result.id}>
+      <span className="bar-name"><strong>{result.title}</strong><small>{[result.subjectName, result.focusBefore === null ? '' : `${duration(result.focusBefore)} de foco antes`].filter(Boolean).join(' · ')}</small></span>
+      <span className="bar-track" aria-hidden="true"><span style={{ width: `${Math.max(2, result.score * 10)}%` }} /></span>
+      <span className="bar-value">{grade(result.grade)}/{grade(result.maxGrade)}</span>
+    </li>)}</ul>
+  </section>;
+}
+
 function Subjects({ stats }: { stats: Statistics }) {
   if (!stats.subjects.length) return null;
   return <section className="ws-panel stats-subjects" aria-labelledby="stats-subjects">
     <div className="ws-section-head"><div><h2 id="stats-subjects">Acompanhamento por disciplina</h2><p>Foco no período, tarefas e próxima prova</p></div></div>
     <div className="table-scroll"><table className="metrics-table">
-      <thead><tr><th scope="col">Disciplina</th><th scope="col">Foco</th><th scope="col">Tarefas</th><th scope="col">Atrasadas</th><th scope="col">Próxima prova</th></tr></thead>
+      <thead><tr><th scope="col">Disciplina</th><th scope="col">Foco</th><th scope="col">Tarefas</th><th scope="col">Atrasadas</th><th scope="col">Média</th><th scope="col">Próxima prova</th></tr></thead>
       <tbody>{stats.subjects.map(row => <tr key={row.id}>
         <th scope="row">{row.name}</th>
         <td>{duration(row.focusMinutes)}</td>
         <td>{row.tasksTotal ? <span className="table-progress"><progress value={row.tasksDone} max={row.tasksTotal} aria-label={`Tarefas concluídas em ${row.name}`} />{row.tasksDone}/{row.tasksTotal}</span> : '—'}</td>
         <td>{row.overdue ? <span className="table-alert"><AlertTriangle size={14} aria-hidden="true" />{row.overdue}</span> : '0'}</td>
+        <td>{row.average === null ? '—' : grade(row.average)}</td>
         <td>{row.nextExam ? `${row.nextExam.title} · ${row.nextExam.daysUntil === 0 ? 'hoje' : `${row.nextExam.daysUntil} d`}` : '—'}</td>
       </tr>)}</tbody>
     </table></div>
@@ -168,7 +183,7 @@ export function StatisticsPage() {
         <Distribution stats={stats} />
         <Rhythm stats={stats} />
       </div>
-      <Exams stats={stats} />
+      {stats.grades.results.length ? <div className="stats-columns"><Exams stats={stats} /><Grades stats={stats} /></div> : <Exams stats={stats} />}
       <Subjects stats={stats} />
     </div>}
   </div>;

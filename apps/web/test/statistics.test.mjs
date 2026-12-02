@@ -113,3 +113,27 @@ test('the workspace records completion time, creation time and the subject of ea
   assert.equal(workspace.read().sessions[0].subjectId, '');
   stop();
 });
+
+test('exam results average on a 0 to 10 scale, weighted when weights exist, with focus before each exam', () => {
+  const exam = (id, subjectId, date, grade, maxGrade, weight) => ({ ...task(id, date), kind: 'exam', subjectId, grade, maxGrade, weight, time: '', topics: '' });
+  const stats = readStatistics(base({
+    entries: [exam('P1 Física', 'fis', '2026-11-10', 4, 10, 40), exam('P2 Física', 'fis', '2026-11-24', 80, 100, 60),
+      exam('P1 Química', 'qui', '2026-11-20', 9, 10, null), exam('P2 Química', 'qui', '2026-11-26', 7, 10, null), exam('Sem nota', 'qui', '2026-12-05', null, 10, null)],
+    sessions: [session('2026-11-22', 20, 150, 'fis'), session('2026-11-25', 20, 30, 'qui'), session('2026-11-19', 20, 130, 'qui')],
+  }), today, 30);
+  assert.equal(stats.subjects.find(row => row.id === 'fis').average, 6.4); // 4*0.4 + 8*0.6
+  assert.equal(stats.subjects.find(row => row.id === 'qui').average, 8);
+  assert.deepEqual(stats.grades.results.map(result => [result.title, result.score, result.focusBefore]),
+    [['P2 Química', 7, 160], ['P2 Física', 8, 150], ['P1 Química', 9, 130], ['P1 Física', 4, 0]]);
+  assert.equal(stats.grades.average, 7);
+});
+
+test('a subject below 6 and a clear focus-to-grade gap become insights', () => {
+  const exam = (id, subjectId, date, grade) => ({ ...task(id, date), kind: 'exam', subjectId, grade, maxGrade: 10, weight: null, time: '', topics: '' });
+  const stats = readStatistics(base({
+    entries: [exam('A', 'fis', '2026-11-05', 4), exam('B', 'fis', '2026-11-12', 5), exam('C', 'qui', '2026-11-20', 9)],
+    sessions: [session('2026-11-18', 20, 150, 'qui'), session(today, 20, 25)],
+  }), today, 30);
+  assert.ok(stats.insights.some(item => item.title === 'Média 4,5 em Física'));
+  assert.ok(stats.insights.some(item => item.title === 'Com 2h ou mais de foco antes, sua nota média é 9'));
+});

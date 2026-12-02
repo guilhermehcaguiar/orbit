@@ -135,6 +135,23 @@ function measure(workspace: Workspace, today: string, days: Period) {
       return { id: item.id, title: item.title, date: item.date, daysUntil, subjectName: subject?.name ?? '', focus14, pendingTasks, readiness };
     });
 
+  // Notas: cada prova em escala de 0 a 10; a média da disciplina pondera pelos pesos quando eles existem.
+  const graded = entries.filter(item => item.kind === 'exam' && item.grade !== null);
+  const scale = (item: (typeof graded)[number]) => (item.grade! / item.maxGrade) * 10;
+  const average = (list: typeof graded) => {
+    if (!list.length) return null;
+    const weighted = list.some(item => item.weight);
+    const weights = list.map(item => weighted ? item.weight ?? 0 : 1);
+    const total = weights.reduce((sum, weight) => sum + weight, 0) || list.length;
+    return Math.round((list.reduce((sum, item, index) => sum + scale(item) * (weights[index] || (total === list.length ? 1 : 0)), 0) / total) * 10) / 10;
+  };
+  const results = graded.slice().sort((a, b) => b.date.localeCompare(a.date)).map(item => ({
+    id: item.id, title: item.title, date: item.date, grade: item.grade!, maxGrade: item.maxGrade,
+    score: Math.round(scale(item) * 10) / 10,
+    subjectName: subjects.find(subject => subject.id === item.subjectId)?.name ?? '',
+    focusBefore: item.subjectId ? minutesOf(sessions.filter(session => session.subjectId === item.subjectId && inRange(sessionDay(session), addDays(item.date, -13), item.date))) : null,
+  }));
+
   const subjectRows = subjects.map(subject => {
     const own = tasks.filter(item => item.subjectId === subject.id);
     const nextExam = exams.find(exam => entries.find(item => item.id === exam.id)?.subjectId === subject.id) ?? null;
@@ -142,7 +159,8 @@ function measure(workspace: Workspace, today: string, days: Period) {
       focusMinutes: Math.floor(focusBySubject.get(subject.id) ?? 0),
       tasksDone: own.filter(item => item.done).length, tasksTotal: own.length,
       overdue: own.filter(item => !item.done && item.date && item.date < today).length,
-      nextExam: nextExam && { title: nextExam.title, daysUntil: nextExam.daysUntil } };
+      nextExam: nextExam && { title: nextExam.title, daysUntil: nextExam.daysUntil },
+      average: average(graded.filter(item => item.subjectId === subject.id)) };
   });
   const unassigned = Math.floor(focusBySubject.get('') ?? 0);
   const distribution = [...subjectRows.filter(row => row.focusMinutes > 0).map(row => ({ name: row.name, minutes: row.focusMinutes })),
@@ -167,6 +185,7 @@ function measure(workspace: Workspace, today: string, days: Period) {
       overdue: overdue.length, pending,
     },
     exams,
+    grades: { average: average(graded.map(item => ({ ...item, weight: null }))), results },
     subjects: subjectRows,
     distribution,
   };
@@ -225,6 +244,17 @@ function insights(stats: Omit<Measures, 'overdueSubjects'>, overdueSubjects: str
   if (grid.best && focus.sessions >= 3) {
     const part = dayParts[grid.best.part]!;
     list.push({ tone: 'neutral', title: `Você rende mais ${onWeekday[grid.best.weekday]} ${inDayPart[grid.best.part]}`, detail: `${grid.best.minutes} min de foco nesse horário (${part.range}) no período.` });
+  }
+  const low = subjects.filter(subject => subject.average !== null && subject.average < 6).sort((a, b) => a.average! - b.average!)[0];
+  if (low) list.push({ tone: 'attention', title: `Média ${low.average!.toLocaleString('pt-BR')} em ${low.name}`, detail: 'Abaixo de 6. Reserve sessões de foco nessa disciplina antes da próxima prova.' });
+  const linked = stats.grades.results.filter(result => result.focusBefore !== null);
+  const prepared = linked.filter(result => result.focusBefore! >= 120);
+  const rushed = linked.filter(result => result.focusBefore! < 120);
+  if (prepared.length && rushed.length && linked.length >= 3) {
+    const mean = (list: typeof linked) => Math.round((list.reduce((sum, item) => sum + item.score, 0) / list.length) * 10) / 10;
+    const [high, lowScore] = [mean(prepared), mean(rushed)];
+    if (high - lowScore >= 1) list.push({ tone: 'positive', title: `Com 2h ou mais de foco antes, sua nota média é ${high.toLocaleString('pt-BR')}`,
+      detail: `Nas provas com menos preparo, a média foi ${lowScore.toLocaleString('pt-BR')}.` });
   }
   if (tasks.onTimeRate !== null && tasks.completed >= 3) {
     list.push(tasks.onTimeRate >= 80

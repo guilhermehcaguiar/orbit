@@ -347,3 +347,14 @@ test('whatever saveEntry and saveSubject accept survives a reload unchanged', ()
   assert.throws(() => workspace.saveEntry({ kind: 'exam', title: 'Sem data', date: '', subjectId: '' }), /data válida/);
   assert.throws(() => workspace.saveSubject({ name: '   ', teacher: '' }), /nome da disciplina/);
 });
+
+test('exams keep time, weight, grade, maximum and topics; tasks never carry exam fields', () => {
+  const { workspace, load } = setup();
+  const exam = workspace.saveEntry({ kind: 'exam', title: 'P1', date: '2026-12-01', subjectId: '', time: '19:30', weight: 40, grade: 8.25, maxGrade: 10, topics: ' limites ' });
+  assert.deepEqual([exam.time, exam.weight, exam.grade, exam.maxGrade, exam.topics], ['19:30', 40, 8.25, 10, 'limites']);
+  assert.deepEqual(load().read().entries[0], exam);
+  const task = workspace.saveEntry({ kind: 'task', title: 'Lista', date: '', subjectId: '', time: '10:00', weight: 50, grade: 9, topics: 'x' });
+  assert.deepEqual([task.time, task.weight, task.grade, task.topics], ['', null, null, '']);
+  assert.throws(() => workspace.saveEntry({ kind: 'exam', title: 'P2', date: '2026-12-02', subjectId: '', grade: 11, maxGrade: 10 }), /entre 0 e 10/);
+  assert.equal(workspace.saveEntry({ kind: 'exam', title: 'P3', date: '2026-12-03', subjectId: '', time: '25:00' }).time, '');
+});

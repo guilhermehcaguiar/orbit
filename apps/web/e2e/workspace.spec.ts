@@ -152,3 +152,25 @@ test('a conta não expõe o workspace sem autenticação ou configuração', asy
   expect(response.headers()['cache-control']).toBe('no-store');
   expect((await request.put('/api/account/workspace', { data: { document: {}, revision: 0 } })).status()).toBe(503);
 });
+
+test('prova guarda horário, peso, nota e tópicos e a nota aparece nas estatísticas', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-27T12:00:00-03:00') });
+  await subject(page);
+  await page.goto('/exams');
+  await page.getByRole('button', { name: 'Nova prova', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Título', { exact: true }).fill('P1 Cálculo');
+  await dialog.getByLabel('Data da prova', { exact: true }).fill('2026-11-20');
+  await dialog.getByLabel('Horário', { exact: true }).fill('19:30');
+  await dialog.getByLabel('Peso (%)', { exact: true }).fill('40');
+  await dialog.getByLabel('Nota obtida', { exact: true }).fill('8,5');
+  await dialog.getByLabel('Tópicos cobrados', { exact: true }).fill('Limites e derivadas');
+  await dialog.getByRole('combobox', { name: 'Disciplina', exact: true }).selectOption({ label: 'Cálculo I' });
+  await dialog.getByRole('button', { name: 'Adicionar prova', exact: true }).click();
+  await expect(page.getByText('Nota 8,5/10', { exact: true })).toBeVisible();
+  await expect(page.getByText('Limites e derivadas', { exact: true })).toBeVisible();
+  await expect(page.getByText('20/11/2026 · 19:30', { exact: true })).toBeVisible();
+  await page.goto('/statistics');
+  await expect(page.locator('.grade-list')).toContainText('8,5/10');
+  await expect(page.getByRole('row', { name: /Cálculo I/ })).toContainText('8,5');
+});
