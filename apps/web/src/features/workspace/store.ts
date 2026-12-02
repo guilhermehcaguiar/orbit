@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { createWorkspace, initialWorkspace, workspaceKey } from './workspace';
 import { createLocalDay } from './local-day';
 import { readFocus } from './pomodoro';
+import { createSync, type SyncState, type SyncStatus } from './sync';
 
 export type { Entry, EntryKind, Subject, Focus, Workspace } from './workspace';
 export { byDate, limits } from './workspace';
@@ -50,6 +51,45 @@ export function setWorkspaceOwner(userId: string) {
     }
   } catch { /* Sem armazenamento, o espaço segue só em memória. */ }
   workspace.read();
+  startSync(userId);
+}
+
+const syncListeners = new Set<() => void>();
+let sync: ReturnType<typeof createSync> | undefined;
+let stopResume: (() => void) | undefined;
+
+async function accountRequest(init?: RequestInit) {
+  const response = await fetch('/api/account/workspace', { ...init, cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
+  if (!response.ok && response.status !== 409) throw new Error(`Conta respondeu ${response.status}`);
+  return response.json();
+}
+
+/** Liga o Workspace desta conta ao documento salvo nela, com o estado da sincronização guardado por conta. */
+function startSync(userId: string) {
+  sync?.stop();
+  stopResume?.();
+  const key = `orbit.sync.v1:${userId}`;
+  sync = createSync({
+    workspace,
+    remote: { pull: () => accountRequest(), push: save => accountRequest({ method: 'PUT', body: JSON.stringify(save) }) },
+    state: {
+      read: (): SyncState => { try { return { revision: 0, dirty: false, ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return { revision: 0, dirty: false }; } },
+      write: state => { try { localStorage.setItem(key, JSON.stringify(state)); } catch { /* A sincronização segue nesta sessão. */ } },
+    },
+    schedule: (callback, delay) => setTimeout(callback, delay),
+    cancel: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  });
+  sync.subscribe(() => syncListeners.forEach(listener => listener()));
+  const refresh = () => void sync?.refresh();
+  const disconnect = onResume(refresh);
+  window.addEventListener('online', refresh);
+  stopResume = () => { disconnect(); window.removeEventListener('online', refresh); };
+  void sync.start();
+}
+
+export function useSyncStatus() {
+  return useSyncExternalStore(listener => { syncListeners.add(listener); return () => { syncListeners.delete(listener); }; },
+    (): SyncStatus => sync?.status() ?? 'idle', (): SyncStatus => 'idle');
 }
 const day = createLocalDay({ ...clock, onResume });
 let subscribers = 0;

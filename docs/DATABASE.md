@@ -98,7 +98,16 @@ No Render, configure `DATABASE_URL` com o pooler, `sslmode=verify-full` e
 um papel de runtime com privilégios mínimos. Guarde a URL direta separadamente
 para migrations. O frontend na Vercel não recebe credenciais de banco.
 
-## Disciplinas por conta (implementado)
+## Workspace por conta (implementado)
+
+`workspaces` guarda um documento JSONB por conta (`user_id` como chave), com
+`revision` e `updated_at`. A gravação só acontece se a revisão enviada for a do
+banco (`UPDATE ... WHERE revision = $n`); senão a API devolve o documento atual.
+A migration `0003_workspaces` cria a tabela com RLS habilitado e forçado e a
+política `workspace_owner`. O runtime precisa de `SELECT, INSERT, UPDATE` nela.
+A decisão está no ADR-008 em [DECISIONS.md](DECISIONS.md).
+
+## Disciplinas por conta (anterior à sincronização)
 
 `user_identities` associa um UUID à combinação única de emissor JWT e
 identificador externo. `subjects` contém id, proprietário, nome, professor e

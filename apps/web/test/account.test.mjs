@@ -13,17 +13,18 @@ function setup({ enabled = true, userId = 'user_1', token = 'jwt', upstream } = 
   });
   return { forward, calls };
 }
-const request = (method = 'GET', body, headers = { origin }) => new Request(`${origin}/api/account/subjects`, { method, body, headers });
+const request = (method = 'GET', body, headers = { origin }) => new Request(`${origin}/api/account/workspace`, { method, body, headers });
 const read = async response => [response.status, response.status === 204 ? null : await response.json(), response.headers.get('cache-control')];
 
 test('gateway forwards the session as a bearer token to the resource and keeps responses uncached', async () => {
-  const { forward, calls } = setup({ upstream: () => Response.json({ id: '1', name: 'Física', teacher: '' }, { status: 201 }) });
-  assert.deepEqual(await read(await forward(request('POST', '{"name":"Física"}'), 'subjects')), [201, { id: '1', name: 'Física', teacher: '' }, 'no-store']);
-  assert.equal(calls[0].url, 'https://api.orbit.test/api/v1/subjects');
+  const { forward, calls } = setup({ upstream: () => Response.json({ saved: true, revision: 2 }) });
+  assert.deepEqual(await read(await forward(request('PUT', '{"document":{},"revision":1}'), 'workspace')), [200, { saved: true, revision: 2 }, 'no-store']);
+  assert.equal(calls[0].url, 'https://api.orbit.test/api/v1/workspace');
+  assert.equal(calls[0].init.body, '{"document":{},"revision":1}');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer jwt');
   assert.equal(calls[0].init.redirect, 'error');
-  await forward(request('DELETE'), 'subjects', 'a/b');
-  assert.equal(calls[1].url, 'https://api.orbit.test/api/v1/subjects/a%2Fb');
+  await forward(request('DELETE'), 'workspace', 'a/b');
+  assert.equal(calls[1].url, 'https://api.orbit.test/api/v1/workspace/a%2Fb');
 });
 
 test('gateway refuses before calling the API: disabled, cross-origin, signed out, expired session, oversized body', async () => {
@@ -32,10 +33,10 @@ test('gateway refuses before calling the API: disabled, cross-origin, signed out
     [setup(), request('POST', '{}', { origin: 'https://evil.test' }), 403],
     [setup({ userId: null }), request(), 401],
     [setup({ token: null }), request(), 401],
-    [setup(), request('PUT', JSON.stringify({ name: 'é'.repeat(2100) })), 413],
+    [setup(), request('PUT', JSON.stringify({ document: { notes: 'é'.repeat(270_000) }, revision: 0 })), 413],
   ];
   for (const [{ forward, calls }, input, status] of cases) {
-    const response = await forward(input, 'subjects', 'id');
+    const response = await forward(input, 'workspace');
     assert.equal(response.status, status);
     assert.equal(typeof (await response.json()).message, 'string');
     assert.equal(calls.length, 0);
@@ -43,15 +44,16 @@ test('gateway refuses before calling the API: disabled, cross-origin, signed out
 });
 
 test('gateway passes the API validation message through and hides server failures', async () => {
-  const api = (status, body) => setup({ upstream: () => Response.json(body, { status }) }).forward(request('POST', '{}'), 'subjects');
-  assert.deepEqual(await read(await api(400, { statusCode: 400, message: 'Informe o nome da disciplina.' })), [400, { message: 'Informe o nome da disciplina.' }, 'no-store']);
-  assert.deepEqual((await read(await api(404, { message: ['Disciplina não encontrada.'] })))[1], { message: 'Disciplina não encontrada.' });
+  const api = (status, body) => setup({ upstream: () => Response.json(body, { status }) }).forward(request('PUT', '{}'), 'workspace');
+  assert.deepEqual(await read(await api(400, { statusCode: 400, message: 'Os dados do espaço de estudos são inválidos.' })), [400, { message: 'Os dados do espaço de estudos são inválidos.' }, 'no-store']);
+  assert.deepEqual((await read(await api(404, { message: ['Não encontrado.'] })))[1], { message: 'Não encontrado.' });
+  assert.deepEqual(await read(await api(409, { saved: false, document: { name: 'phone' }, revision: 3 })), [409, { saved: false, document: { name: 'phone' }, revision: 3 }, 'no-store']);
   assert.deepEqual((await read(await api(401, { message: 'jwt expired' })))[1], { message: 'Sua sessão expirou. Entre novamente.' });
   assert.deepEqual((await read(await api(500, { message: 'stack trace' })))[1], { message: 'Não foi possível acessar sua conta.' });
   const down = setup({ upstream: () => { throw new TypeError('fetch failed'); } });
-  assert.equal((await down.forward(request(), 'subjects')).status, 502);
+  assert.equal((await down.forward(request(), 'workspace')).status, 502);
   const empty = setup({ upstream: () => new Response(null, { status: 204 }) });
-  assert.deepEqual(await read(await empty.forward(request('DELETE'), 'subjects', '1')), [204, null, 'no-store']);
+  assert.deepEqual(await read(await empty.forward(request('DELETE'), 'workspace')), [204, null, 'no-store']);
 });
 
 test('web config validates Clerk keys, HTTPS origins and the deploy revision', () => {

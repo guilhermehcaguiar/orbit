@@ -19,13 +19,17 @@ export class HealthService {
         text: `SELECT NOT rolsuper AND NOT rolbypassrls
           AND row_security_active('public.user_identities'::regclass)
           AND row_security_active('public.subjects'::regclass)
+          AND row_security_active('public.workspaces'::regclass)
           AND has_table_privilege('public.user_identities', 'SELECT')
           AND has_table_privilege('public.user_identities', 'INSERT')
           AND has_table_privilege('public.user_identities', 'UPDATE')
           AND has_table_privilege('public.subjects', 'SELECT')
           AND has_table_privilege('public.subjects', 'INSERT')
           AND has_table_privilege('public.subjects', 'UPDATE')
-          AND has_table_privilege('public.subjects', 'DELETE') AS ready
+          AND has_table_privilege('public.subjects', 'DELETE')
+          AND has_table_privilege('public.workspaces', 'SELECT')
+          AND has_table_privilege('public.workspaces', 'INSERT')
+          AND has_table_privilege('public.workspaces', 'UPDATE') AS ready
           FROM pg_roles WHERE rolname = current_user`,
         query_timeout: 3000,
       };

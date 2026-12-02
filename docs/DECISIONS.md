@@ -44,3 +44,20 @@ ou recursos pagos. Conferir as cotas do plano antes da publicação.
 o provedor pode exigir migrar usuários e sessões; os dados acadêmicos ficam
 no banco do projeto. RLS, filtros de proprietário e identidade limitada à
 transação protegem disciplinas. Consulte [AUTHENTICATION.md](AUTHENTICATION.md).
+
+## ADR-008 — Workspace sincronizado como documento por conta
+
+**Decisão** — Salvar o Workspace de cada conta como um documento JSONB na
+tabela `workspaces`, com revisão para controle de concorrência otimista. O
+navegador continua sendo a cópia de trabalho; `sync.ts` envia as alterações e,
+num conflito (HTTP 409), une os documentos por registro antes de gravar de novo.
+
+**Motivo** — Funcionar em qualquer aparelho sem reescrever o Workspace, que já
+normaliza cada registro ao ler e funciona sem conexão. Uma tabela por entidade
+exigiria endpoints, RLS e testes para cada tipo e tiraria o modo offline.
+
+**Consequências** — Regras de cada registro ficam na web (`workspace.ts`), e a
+API valida a forma e o tamanho do documento (512 KB). Uma exclusão feita sem
+conexão pode reaparecer se outro aparelho ainda tiver o registro. Relatórios no
+servidor exigiriam ler os documentos; se surgirem, extrair tabelas a partir dele.
+

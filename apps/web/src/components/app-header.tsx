@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, BookOpen, ChevronRight } from 'lucide-react';
+import { Bell, ChevronRight } from 'lucide-react';
 import { UserButton } from '@clerk/nextjs';
 import { Avatar, Badge, IconButton, ThemeToggle, Tooltip } from '@orbit/design-system';
 import { displayDate, useLocalDate, useWorkspace } from '@/features/workspace/store';
@@ -30,7 +30,7 @@ export function AppHeader({ accountAvailable = false }: { accountAvailable?: boo
         </div>
       </div>
       {accountAvailable
-        ? <UserButton><UserButton.MenuItems><UserButton.Link label="Disciplinas da conta" labelIcon={<BookOpen size={16} />} href="/account/subjects" /></UserButton.MenuItems></UserButton>
+        ? <UserButton />
         : <Tooltip content="Configurações"><Link className="avatar-control" href="/settings" aria-label="Configurações"><Avatar name={name || 'Estudante'} /></Link></Tooltip>}
     </div>
   </header>;

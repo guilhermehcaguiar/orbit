@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { limits, workspace, useFocus, useMemoryOnly, useWorkspace } from './store';
+import { limits, workspace, useFocus, useMemoryOnly, useSyncStatus, useWorkspace } from './store';
 
 export function WorkspaceStorageNotice() {
   const memoryOnly = useMemoryOnly();
@@ -68,6 +68,7 @@ export function Settings() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const memoryOnly = useMemoryOnly();
+  const syncing = useSyncStatus() !== 'idle';
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -83,11 +84,11 @@ export function Settings() {
     setSaved(true);
   }
   return <div className="ws-page">
-    <WorkspaceHeading title="Configurações" description="Ajuste seu espaço de estudos neste navegador." />
+    <WorkspaceHeading title="Configurações" description="Ajuste seu espaço de estudos." />
     <div className="settings-layout">
       <form className="ws-panel settings-form" key={JSON.stringify([name, focusMinutes, breakMinutes, weeklyGoalMinutes])} onSubmit={save} onChange={() => setSaved(false)}>
         <section aria-labelledby="settings-profile">
-          <h2 id="settings-profile">Perfil local</h2>
+          <h2 id="settings-profile">Perfil</h2>
           <Input label="Nome de exibição" name="name" defaultValue={name} maxLength={limits.displayName} />
         </section>
         <section aria-labelledby="settings-focus">
@@ -106,7 +107,9 @@ export function Settings() {
       </form>
       <div className="settings-side">
         <section className="ws-panel settings-info" aria-labelledby="settings-appearance"><div className="ws-section-head"><div><h2 id="settings-appearance">Aparência</h2><p>Alterne entre os temas claro e escuro.</p></div><ThemeToggle /></div></section>
-        <section className="ws-panel settings-info" aria-labelledby="settings-data"><ShieldCheck size={22} aria-hidden="true" /><h2 id="settings-data">Dados no navegador</h2><p>Limpar os dados do site remove os registros e as preferências do Orbit.</p></section>
+        <section className="ws-panel settings-info" aria-labelledby="settings-data"><ShieldCheck size={22} aria-hidden="true" />{syncing
+          ? <><h2 id="settings-data">Dados na sua conta</h2><p>Disciplinas, tarefas, provas, sessões e preferências ficam salvos na conta e aparecem em qualquer aparelho em que você entrar.</p></>
+          : <><h2 id="settings-data">Dados no navegador</h2><p>Limpar os dados do site remove os registros e as preferências do Orbit.</p></>}</section>
       </div>
     </div>
   </div>;

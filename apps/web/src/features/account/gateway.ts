@@ -1,7 +1,7 @@
-import { accountBodyLimit, accountMessages } from '@orbit/contracts';
+import { accountBodyLimits, accountMessages } from '@orbit/contracts';
 
-/** Recursos da conta servidos pela API. Cada novo recurso entra aqui e ganha uma rota de uma linha. */
-export type AccountResource = 'subjects';
+/** Recursos da conta servidos pela API. Cada novo recurso entra aqui, com seu limite de corpo, e ganha uma rota de uma linha. */
+export type AccountResource = keyof typeof accountBodyLimits;
 
 /** Porta da sessão: quem está na requisição e o token que a API aceita. */
 export interface AccountSession {
@@ -47,7 +47,7 @@ export function createAccountGateway(dependencies: GatewayDependencies) {
     let body: string | undefined;
     if (request.method === 'POST' || request.method === 'PUT') {
       body = await request.text();
-      if (new TextEncoder().encode(body).length > accountBodyLimit) return reply(413, accountMessages.tooLarge);
+      if (new TextEncoder().encode(body).length > accountBodyLimits[resource]) return reply(413, accountMessages.tooLarge);
     }
     const url = new URL(`${apiBase}/${resource}${id ? `/${encodeURIComponent(id)}` : ''}`);
     let response: Response;
@@ -59,7 +59,8 @@ export function createAccountGateway(dependencies: GatewayDependencies) {
       return reply(502, accountMessages.connection);
     }
     if (response.status === 204) return new Response(null, { status: 204, headers });
-    if (response.ok) return Response.json(await response.json(), { status: response.status, headers });
+    // 409 carrega o documento atual da conta para a sincronização unir as edições.
+    if (response.ok || response.status === 409) return Response.json(await response.json(), { status: response.status, headers });
     if (response.status === 401) return reply(401, accountMessages.sessionExpired);
     if (response.status < 500) return reply(response.status, await upstreamMessage(response) ?? accountMessages.failed);
     return reply(response.status, accountMessages.failed);

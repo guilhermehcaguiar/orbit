@@ -160,6 +160,11 @@ export function createWorkspace(dependencies: Clock & {
       return () => { listeners.delete(listener); };
     },
     refresh() { read(); pomodoro.refresh(); notify(); },
+    /** Substitui o Workspace por um documento recebido de fora (a conta), normalizado como uma leitura do navegador. */
+    load(document: unknown) {
+      update(() => decode(JSON.stringify(document ?? null)));
+      pomodoro.refresh();
+    },
     saveSubject(input: { id?: string; name: string; teacher: string }) {
       const checked = checkSubject(input);
       if (!checked.ok) throw new Error(checked.error);

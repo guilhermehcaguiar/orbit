@@ -7,7 +7,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
 import { DatabaseModule } from './database/database.module.js';
 import { LoggerModule } from './logger/logger.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
-import { SubjectsModule } from './modules/subjects/subjects.module.js';
+import { WorkspaceModule } from './modules/workspace/workspace.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 
 @Module({
@@ -25,7 +25,7 @@ import { HealthModule } from './modules/health/health.module.js';
     DatabaseModule,
     LoggerModule,
     AuthModule,
-    SubjectsModule,
+    WorkspaceModule,
     HealthModule,
   ],
 })

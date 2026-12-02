@@ -146,11 +146,9 @@ test('duas abas refletem alterações de disciplinas', async ({ page, context })
   await other.close();
 });
 
-test('a conta não expõe disciplinas sem autenticação ou configuração', async ({ page, request }) => {
-  await page.goto('/account/subjects');
-  await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByRole('heading', { name: 'Entrar no Orbit', exact: true })).toBeVisible();
-  const response = await request.get('/api/account/subjects');
-  expect([401, 503]).toContain(response.status());
+test('a conta não expõe o workspace sem autenticação ou configuração', async ({ request }) => {
+  const response = await request.get('/api/account/workspace');
+  expect(response.status()).toBe(503);
   expect(response.headers()['cache-control']).toBe('no-store');
+  expect((await request.put('/api/account/workspace', { data: { document: {}, revision: 0 } })).status()).toBe(503);
 });

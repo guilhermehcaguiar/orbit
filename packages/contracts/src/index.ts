@@ -1,17 +1,24 @@
 /**
- * Contrato da Subject da conta: o que a web envia, o que a API aceita e as mensagens que chegam à tela.
- * A Subject do Workspace local tem tipo próprio e não depende deste contrato (ADR-007).
+ * Contratos da conta: o que a web envia, o que a API aceita e as mensagens que chegam à tela.
+ * O Workspace é sincronizado como um documento por conta, com revisão para detectar edições concorrentes.
  */
 
-export const subjectLimits = { name: 100, teacher: 100 } as const;
+/** Maior documento de Workspace aceito, em bytes de JSON. */
+export const workspaceDocumentLimit = 512 * 1024;
 
-/** Maior corpo JSON aceito pelo gateway da conta, em bytes. */
-export const accountBodyLimit = 4096;
-
-export interface AccountSubject { id: string; name: string; teacher: string }
-export interface AccountSubjectInput { name: string; teacher: string }
+/** Maior corpo JSON aceito pelo gateway da conta por recurso, em bytes. */
+export const accountBodyLimits = { workspace: workspaceDocumentLimit + 1024 } as const;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
+
+/** Documento salvo na conta; `revision` 0 quando a conta ainda não tem Workspace. */
+export interface WorkspaceSnapshot { document: Record<string, unknown> | null; revision: number }
+
+/** Gravação condicionada: só aplica se a revisão no servidor ainda for `revision`. */
+export interface WorkspaceSave { document: Record<string, unknown>; revision: number }
+
+/** Resposta de uma gravação: a nova revisão, ou o documento atual quando outro aparelho gravou antes. */
+export type WorkspaceSaveResult = { saved: true; revision: number } | { saved: false; document: Record<string, unknown>; revision: number };
 
 /** Corpo das respostas de erro da conta: `message` sempre pode ser exibida. */
 export interface AccountError { message: string }
@@ -21,24 +28,24 @@ export const accountMessages = {
   invalidOrigin: 'Origem inválida.',
   signIn: 'Entre na sua conta.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
-  tooLarge: 'Registro muito grande.',
-  invalidSubject: 'Confira os dados da disciplina.',
-  subjectNotFound: 'Disciplina não encontrada.',
+  tooLarge: 'Seus dados passaram do limite de armazenamento da conta.',
+  invalidWorkspace: 'Os dados do espaço de estudos são inválidos.',
   connection: 'A conexão com sua conta está indisponível. Tente novamente.',
   failed: 'Não foi possível acessar sua conta.',
 } as const;
 
-const fail = (message: string): Checked<never> => ({ ok: false, message });
+// Disponível no navegador e no Node; declarado aqui para manter o pacote sem tipos de ambiente.
+declare const TextEncoder: new () => { encode(input: string): { length: number } };
 
-/** Normaliza e valida uma Subject da conta: apara espaços, exige nome e recusa campos extras. */
-export function checkSubjectInput(input: unknown): Checked<AccountSubjectInput> {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return fail(accountMessages.invalidSubject);
-  const { name, teacher = '', ...extra } = input as Record<string, unknown>;
-  if (Object.keys(extra).length) return fail(accountMessages.invalidSubject);
-  if (typeof name !== 'string' || typeof teacher !== 'string') return fail(accountMessages.invalidSubject);
-  const value = { name: name.trim(), teacher: teacher.trim() };
-  if (!value.name) return fail('Informe o nome da disciplina.');
-  if (value.name.length > subjectLimits.name) return fail(`O nome da disciplina deve ter até ${subjectLimits.name} caracteres.`);
-  if (value.teacher.length > subjectLimits.teacher) return fail(`O nome do(a) professor(a) deve ter até ${subjectLimits.teacher} caracteres.`);
-  return { ok: true, value };
+const fail = (message: string): Checked<never> => ({ ok: false, message });
+const plainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Confere a forma de uma gravação. O conteúdo de cada registro é normalizado pela web ao ler o documento. */
+export function checkWorkspaceSave(input: unknown): Checked<WorkspaceSave> {
+  if (!plainObject(input)) return fail(accountMessages.invalidWorkspace);
+  const { document, revision, ...extra } = input;
+  if (Object.keys(extra).length || !plainObject(document)) return fail(accountMessages.invalidWorkspace);
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) return fail(accountMessages.invalidWorkspace);
+  if (new TextEncoder().encode(JSON.stringify(document)).length > workspaceDocumentLimit) return fail(accountMessages.tooLarge);
+  return { ok: true, value: { document, revision } };
 }
