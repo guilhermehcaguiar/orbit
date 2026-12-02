@@ -8,12 +8,14 @@ existentes não precisam de migração.
   inteiro. A leitura valida registros individualmente, remove vínculos inválidos
   e recupera os itens válidos de um documento parcialmente inválido.
 - `pomodoro.ts` concentra início, pausa, retomada, cancelamento, tempo restante
-  e conclusão. O histórico mantém o prazo original da sessão, mesmo quando o
+  e conclusão. `pomodoro.read()` é a única leitura: estado, modo, restante,
+  progresso e contagem já com o relógio injetado; `onTick` avisa a cada segundo
+  só enquanto a sessão corre. A tela usa `useFocus()` e só renderiza. O histórico mantém o prazo original da sessão, mesmo quando o
   navegador desperta depois dele. Uma sessão de foco concluída é contabilizada
   uma vez nas operações sequenciais; pausa não cria histórico de estudo.
 - `local-day.ts` notifica a virada da meia-noite local e recalcula o próximo
   agendamento ao retornar ao navegador, incluindo mudanças no relógio local.
-- `workspace-reads.ts` reúne as leituras do painel, do plano e das estatísticas a partir do Dia local.
+- `agenda.ts` responde às perguntas das telas sobre as Entries em um Dia local: lembretes, listas filtradas, atraso, calendário do mês, progresso por disciplina, busca, painel, plano e estatísticas. Os componentes só renderizam.
 - `store.ts` adapta armazenamento, eventos e relógio do navegador aos módulos,
   expondo hooks com snapshots estáveis e valores iniciais para hidratação.
   Um único listener de armazenamento atende os assinantes do workspace.

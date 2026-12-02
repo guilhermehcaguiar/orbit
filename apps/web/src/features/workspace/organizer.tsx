@@ -6,7 +6,8 @@ import { ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, ListTodo, P
 import { Button, IconButton, Input } from '@orbit/design-system';
 import { MonthGrid } from './month-grid';
 import { BlankSlate, EditorDialog, WorkspaceHeading } from './presentation';
-import { byDate, displayDate, useLocalDate, workspace, useWorkspace, type Entry, type EntryKind, type Subject } from './store';
+import { displayDate, limits, useLocalDate, workspace, useWorkspace, type Entry, type EntryKind, type Subject } from './store';
+import { readCalendar, readEntries, readSubjects, type ExamFilter, type TaskFilter } from './agenda';
 
 function useNewRecordShortcut(open: (value: 'new') => void) {
   useEffect(() => {
@@ -44,7 +45,8 @@ function RemoveDialog({ name, description, onRemove, onClose }: {
 }
 
 export function Subjects() {
-  const { subjects, entries } = useWorkspace();
+  const snapshot = useWorkspace();
+  const subjects = readSubjects(snapshot);
   const [editor, setEditor] = useState<Subject | 'new' | null>(null);
   useNewRecordShortcut(setEditor);
   const [removing, setRemoving] = useState<Subject | null>(null);
@@ -81,9 +83,7 @@ export function Subjects() {
     <span className="orbit-sr-only" role="status">{notice}</span>
     {subjects.length === 0 ? <div className="ws-panel"><BlankSlate icon={BookOpen} title="Nenhuma disciplina cadastrada" description="Adicione sua primeira disciplina para organizar tarefas e provas." action={<Button variant="secondary" onClick={() => openEditor('new')}>Adicionar disciplina</Button>} /></div> :
       <ul className="subject-grid">{subjects.map((subject, index) => {
-        const tasks = entries.filter(item => item.subjectId === subject.id && item.kind === 'task');
-        const exams = entries.filter(item => item.subjectId === subject.id && item.kind === 'exam').length;
-        const done = tasks.filter(item => item.done).length;
+        const { tasks, done, exams } = subject;
         return <li className="ws-panel subject-tile" data-color={index % 3} key={subject.id}>
           <div className="subject-tile-top">
             <span className="subject-monogram" aria-hidden="true">{subject.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>
@@ -94,16 +94,16 @@ export function Subjects() {
           </div>
           <h2>{subject.name}</h2>{subject.teacher && <p>{subject.teacher}</p>}
           <div className="subject-tile-progress">
-            <span>{tasks.length ? `${done} de ${tasks.length} tarefas concluídas` : 'Sem tarefas vinculadas'}</span>
-            {tasks.length > 0 && <progress value={done} max={tasks.length} aria-label={`Tarefas concluídas em ${subject.name}`} />}
+            <span>{tasks ? `${done} de ${tasks} tarefas concluídas` : 'Sem tarefas vinculadas'}</span>
+            {tasks > 0 && <progress value={done} max={tasks} aria-label={`Tarefas concluídas em ${subject.name}`} />}
           </div>
           <span className="subject-tile-exams"><ClipboardList size={16} aria-hidden="true" />{exams} {exams === 1 ? 'prova' : 'provas'}</span>
         </li>;
       })}</ul>}
     {editor && <EditorDialog title={editing ? 'Editar disciplina' : 'Nova disciplina'} onClose={() => setEditor(null)} focusField>
       <form className="ws-form" onSubmit={save}>
-        <Input label="Nome da disciplina" name="name" defaultValue={editing?.name} maxLength={100} required error={error || undefined} onChange={() => setError('')} />
-        <Input label="Professor(a)" name="teacher" defaultValue={editing?.teacher} maxLength={100} />
+        <Input label="Nome da disciplina" name="name" defaultValue={editing?.name} maxLength={limits.subjectName} required error={error || undefined} onChange={() => setError('')} />
+        <Input label="Professor(a)" name="teacher" defaultValue={editing?.teacher} maxLength={limits.teacher} />
         <span className="orbit-sr-only" role="alert">{error}</span>
         <div className="ws-form-actions"><Button variant="secondary" onClick={() => setEditor(null)}>Cancelar</Button><Button type="submit">{editing ? 'Salvar disciplina' : 'Adicionar disciplina'}</Button></div>
       </form>
@@ -117,12 +117,13 @@ const labels = {
   exam: { title: 'Provas', create: 'Nova prova', singular: 'prova', date: 'Data da prova', icon: ClipboardList },
   event: { title: 'Calendário', create: 'Novo evento', singular: 'evento', date: 'Data do evento', icon: CalendarDays },
 };
-const taskFilters = [{ value: 'all', label: 'Todas' }, { value: 'pending', label: 'Pendentes' }, { value: 'done', label: 'Concluídas' }] as const;
-const examFilters = [{ value: 'all', label: 'Todas' }, { value: 'upcoming', label: 'Próximas' }, { value: 'past', label: 'Anteriores' }] as const;
-type Filter = (typeof taskFilters)[number]['value'] | (typeof examFilters)[number]['value'];
+const taskFilters: { value: TaskFilter; label: string }[] = [{ value: 'all', label: 'Todas' }, { value: 'pending', label: 'Pendentes' }, { value: 'done', label: 'Concluídas' }];
+const examFilters: { value: ExamFilter; label: string }[] = [{ value: 'all', label: 'Todas' }, { value: 'upcoming', label: 'Próximas' }, { value: 'past', label: 'Anteriores' }];
+type Filter = TaskFilter | ExamFilter;
 
 export function Organizer({ kind }: { kind: EntryKind }) {
-  const { entries, subjects } = useWorkspace();
+  const snapshot = useWorkspace();
+  const { subjects } = snapshot;
   const [editor, setEditor] = useState<Entry | 'new' | null>(null);
   useNewRecordShortcut(setEditor);
   const [removing, setRemoving] = useState<Entry | null>(null);
@@ -137,12 +138,8 @@ export function Organizer({ kind }: { kind: EntryKind }) {
   const words = labels[kind];
   const isCalendar = kind === 'event';
   const filters = kind === 'task' ? taskFilters : examFilters;
-  const monthEntries = entries.filter(item => item.date && item.date.startsWith(month));
-  const items = (isCalendar ? monthEntries.filter(item => !selectedDate || item.date === selectedDate) : entries.filter(item => {
-    if (item.kind !== kind) return false;
-    if (filter === 'all') return true;
-    return kind === 'task' ? item.done === (filter === 'done') : (item.date < today) === (filter === 'past');
-  })).sort(byDate);
+  const calendar = isCalendar ? readCalendar(snapshot, month, selectedDate, today) : null;
+  const items = isCalendar ? calendar?.entries ?? [] : readEntries(snapshot, kind, filter, today);
 
   function openEditor(value: Entry | 'new') {
     setError('');
@@ -192,19 +189,18 @@ export function Organizer({ kind }: { kind: EntryKind }) {
     </div>
     {items.length === 0 ? <BlankSlate icon={words.icon} title={isCalendar ? 'Sem compromissos neste período' : kind === 'task' ? 'Nenhuma tarefa nesta lista' : 'Nenhuma prova nesta lista'} action={filter === 'all' && <Button variant="secondary" onClick={() => openEditor('new')}>{words.create}</Button>} /> :
       <ul className="entry-list">{items.map(item => {
-        const subject = subjects.find(subject => subject.id === item.subjectId);
         const Icon = labels[item.kind].icon;
-        const due = item.kind === 'task' && !item.done && item.date && item.date < today;
+        const due = item.overdue;
         return <li key={item.id} className={item.done ? 'entry-row entry-done' : 'entry-row'}>
           {kind === 'task' ? <button className="task-toggle" aria-pressed={item.done} aria-label={`${item.done ? 'Reabrir' : 'Concluir'} ${item.title}`} onClick={() => toggle(item)} type="button">{item.done && <Check size={16} aria-hidden="true" />}</button> :
             <span className="entry-icon" data-kind={item.kind}><Icon size={19} aria-hidden="true" /></span>}
-          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', subject?.name].filter(Boolean).join(' · ') || 'Sem disciplina'}</p></div>
+          <div className="entry-copy"><strong>{item.title}</strong><p>{[isCalendar ? labels[item.kind].singular : '', item.subjectName].filter(Boolean).join(' · ') || 'Sem disciplina'}</p></div>
           <div className="entry-date" data-overdue={Boolean(due)}><span>{displayDate(item.date)}</span>{due ? <small>Em atraso</small> : item.done ? <small>Concluída</small> : null}</div>
           <div className="ws-icon-actions">
             {kind === item.kind ? <>
               <IconButton label={`Editar ${item.title}`} onClick={() => openEditor(item)}><Pencil size={16} aria-hidden="true" /></IconButton>
               <IconButton label={`Remover ${item.title}`} onClick={() => setRemoving(item)}><Trash2 size={16} aria-hidden="true" /></IconButton>
-            </> : <Link className="entry-link" href={item.kind === 'task' ? '/tasks' : '/exams'} aria-label={`Abrir ${item.title} em ${labels[item.kind].title.toLowerCase()}`}><ArrowUpRight size={17} aria-hidden="true" /></Link>}
+            </> : <Link className="entry-link" href={item.route} aria-label={`Abrir ${item.title} em ${labels[item.kind].title.toLowerCase()}`}><ArrowUpRight size={17} aria-hidden="true" /></Link>}
           </div>
         </li>;
       })}</ul>}
@@ -214,12 +210,12 @@ export function Organizer({ kind }: { kind: EntryKind }) {
     <WorkspaceHeading title={words.title} description={isCalendar ? 'Tarefas, provas e eventos no mesmo calendário.' : kind === 'task' ? 'Organize o que precisa fazer e acompanhe os prazos.' : 'Acompanhe as avaliações por data e disciplina.'} action={<Button onClick={() => openEditor('new')} icon={<Plus size={17} aria-hidden="true" />}>{words.create}</Button>} />
     <span className="orbit-sr-only" role="status">{notice}</span>
     {isCalendar ? <div className="calendar-layout">
-      <MonthGrid month={month} today={today} entries={monthEntries} selection={selectedDate} onDate={date => setDate(current => current === date ? '' : date)} onMonth={value => { setMonth(value); setDate(''); }} />
+      <MonthGrid calendar={calendar} month={month} today={today} selection={selectedDate} onDate={date => setDate(current => current === date ? '' : date)} onMonth={value => { setMonth(value); setDate(''); }} />
       {list}
     </div> : list}
     {editor && <EditorDialog title={editing ? `Editar ${words.singular}` : words.create} onClose={() => setEditor(null)} focusField>
       <form className="ws-form" onSubmit={save}>
-        <Input label="Título" name="title" defaultValue={editing?.title} maxLength={140} required error={error || undefined} onChange={() => setError('')} />
+        <Input label="Título" name="title" defaultValue={editing?.title} maxLength={limits.entryTitle} required error={error || undefined} onChange={() => setError('')} />
         <Input label={words.date} name="date" type="date" defaultValue={editing?.date ?? (isCalendar ? selectedDate : '')} required={kind !== 'task'} />
         <label className="orbit-field"><span className="orbit-label">Disciplina</span><select className="orbit-input" name="subjectId" defaultValue={editing?.subjectId ?? ''}>
           <option value="">Sem disciplina</option>{subjects.map(subject => <option value={subject.id} key={subject.id}>{subject.name}</option>)}

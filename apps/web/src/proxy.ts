@@ -1,6 +1,6 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest, type NextFetchEvent } from 'next/server';
-import { accountEnabled } from './features/account/config';
+import { accountEnabled, webConfig } from './features/account/config';
 
 const workspacePaths = ['/app', '/calendar', '/subjects', '/tasks', '/exams', '/pomodoro', '/ai', '/statistics', '/settings'];
 const requiresAccount = (path: string) => path.startsWith('/account') || workspacePaths.includes(path);
@@ -10,7 +10,7 @@ const authenticate = clerkMiddleware(async (auth, request) => {
 }, () => ({
   signInUrl: '/login',
   signUpUrl: '/cadastro',
-  authorizedParties: [process.env.FRONTEND_URL ?? 'http://localhost:3000'],
+  authorizedParties: [webConfig().frontendUrl],
 }));
 
 export default function proxy(request: NextRequest, event: NextFetchEvent) {

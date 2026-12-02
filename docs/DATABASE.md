@@ -25,10 +25,10 @@ apps/api/
     database/
       database.module.ts     # módulo global de banco
       database.service.ts    # conexão, lifecycle, pool
+      user-database.ts       # transação limitada à identidade (RLS)
       schema/
-        profiles.ts          # tabela profiles
-      repositories/
-        profiles.repository.ts
+        profiles.ts          # tabela profiles (sem endpoint)
+        subjects.ts          # user_identities e subjects
 ```
 
 ### Configuração (`drizzle.config.ts`)
@@ -72,17 +72,13 @@ CREATE TABLE "profiles" (
 CREATE UNIQUE INDEX "profiles_email_idx" ON "profiles" USING btree ("email");
 ```
 
-### Repository Pattern
-`ProfilesRepository` expõe apenas operações necessárias:
-- `findById(id)`
-- `findByEmail(email)`
-- `create(profile)`
-- `update(id, { name, avatarUrl })`
-
-Controllers **não** acessam repository diretamente. Fluxo:
-```
-Controller → UsersService → ProfilesRepository → Database
-```
+### Acesso por identidade
+A tabela `profiles` permanece no schema, sem repositório nem endpoint: a
+identidade da conta vem do Clerk e é resolvida em `user_identities`. Recursos
+por conta seguem `UserDatabase.run(identity, operation)`, que concentra a
+checagem do papel, o upsert da identidade, o `set_config` do RLS e a transação.
+Controllers chamam o repositório do recurso, que recebe a transação já limitada
+à identidade.
 
 ### Variáveis de ambiente
 | Variável | Obrigatória | Descrição |

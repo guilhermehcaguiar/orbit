@@ -1,6 +1,5 @@
 import { Module, Global } from '@nestjs/common';
 import { DatabaseService } from './database.service.js';
-import { ProfilesRepository } from './repositories/profiles.repository.js';
 
 @Global()
 @Module({
@@ -11,8 +10,7 @@ import { ProfilesRepository } from './repositories/profiles.repository.js';
       useFactory: (databaseService: DatabaseService) => databaseService.getDatabase(),
       inject: [DatabaseService],
     },
-    ProfilesRepository,
   ],
-  exports: [DatabaseService, 'DATABASE', ProfilesRepository],
+  exports: [DatabaseService, 'DATABASE'],
 })
 export class DatabaseModule {}

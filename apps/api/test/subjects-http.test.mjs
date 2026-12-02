@@ -101,6 +101,8 @@ test('HTTP validation rejects empty names, invalid ids and client-supplied owner
   for (const payload of [{ name: ' ', teacher: '' }, { name: 'x'.repeat(101) }, { name: 'Física', userId: 'someone-else' }]) {
     assert.equal((await request('POST', '', payload, auth)).statusCode, 400);
   }
+  assert.equal((await request('POST', '', { name: ' ' }, auth)).json().message, 'Informe o nome da disciplina.');
+  assert.deepEqual((await request('POST', '', { name: ' Física ', teacher: ' Ana ' }, auth)).json().name, 'Física');
   assert.equal((await request('PUT', '/not-a-uuid', { name: 'Física' }, auth)).statusCode, 400);
 });
 

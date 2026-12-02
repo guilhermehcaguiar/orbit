@@ -75,7 +75,9 @@ Consultas usam parâmetros, filtro de proprietário e políticas RLS.
 1. Clerk autentica a pessoa e mantém a sessão na web.
 2. A tela usa `/api/account/subjects` na mesma origem. Mutações verificam a
    origem contra CSRF; tokens não são salvos no armazenamento local.
-3. O servidor Next obtém o token e encaminha ao NestJS com Bearer.
+3. O gateway da conta (`features/account/gateway.ts`) obtém o token, limita o
+   corpo pelo contrato `@orbit/contracts`, encaminha ao NestJS com Bearer e
+   devolve `{ message }` exibível, repassando as mensagens de validação da API.
 4. A API verifica assinatura RS256 via JWKS do emissor configurado, validade,
    emissor, identificador, sessão e origem. Sessões pendentes são rejeitadas.
 5. A operação acessa somente as disciplinas da identidade verificada.

@@ -17,13 +17,13 @@ Arquitetura **modular monolith** em monorepo. É uma estrutura profissional, sim
 - React 19.3
 - Tailwind CSS 4.x
 - Pacote interno `@orbit/design-system`, Lucide e fontes locais.
-- Workspace local independente; login/cadastro Clerk opcionais e área `/account/subjects` conectada à API por rotas do servidor Next.
+- Workspace exige conta quando o Clerk está configurado; os registros ficam no navegador, separados por conta. `/account/subjects` usa a API pelo gateway da conta (`features/account/gateway.ts`), com a sessão e o upstream como adapters.
 - React Hook Form, Zod e TanStack Query são opções já consideradas para formulários e estado remoto. A decisão fica para quando houver integração.
 
 ### Backend — `apps/api`
 - NestJS 12, ESM e Fastify, com módulos de domínio.
 - `GET /api/v1/health`, CORS restrito, Helmet e rate limiting em memória.
-- Validação de DTOs via `ValidationPipe`, `class-validator` e `class-transformer`.
+- Corpos da conta validados pelo contrato compartilhado `@orbit/contracts` (pipe por rota); `ValidationPipe` global continua para DTOs de classe.
 - CRUD de disciplinas protegido por JWT e propriedade, com RLS no banco. Readiness e OpenAPI ficam para ciclos posteriores.
 
 ### Dados

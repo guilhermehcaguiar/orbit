@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Identity } from '#app/modules/auth/auth.service';
+import type { AccountSubject as Subject, AccountSubjectInput as SubjectInput } from '@orbit/contracts';
 import { UserDatabase } from '#app/database/user-database';
-
-export interface Subject { id: string; name: string; teacher: string }
-export interface SubjectInput { name: string; teacher: string }
 
 @Injectable()
 export class SubjectsRepository {

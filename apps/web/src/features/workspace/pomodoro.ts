@@ -22,12 +22,30 @@ function secondsRemaining(focus: Focus, now: number) {
   return Math.max(0, Math.min(focus.remaining, Math.ceil((focus.endsAt - now) / 1000)));
 }
 
-export function readFocus({ focus }: FocusState, now = Date.now()) {
-  if (!focus) return null;
-  const remaining = secondsRemaining(focus, now);
-  return { mode: focus.mode, running: focus.endsAt !== null, deadline: focus.endsAt,
-    remaining, progress: Math.min(100, (remaining / focus.seconds) * 100) };
+export interface FocusReading {
+  state: 'idle' | 'running' | 'paused';
+  mode: Focus['mode'];
+  /** Segundos restantes; parado, a duração de foco configurada. */
+  remaining: number;
+  /** Percentual restante, de 100 a 0. */
+  progress: number;
+  countdown: string;
+  status: string;
 }
+
+const statusLabels = { idle: 'Pronto para começar', running: 'Em andamento', paused: 'Pausado' };
+
+/** Leitura do Pomodoro em um instante: o que a tela mostra e o que os testes verificam. */
+export function readFocus({ focus, focusMinutes }: FocusState, now: number): FocusReading {
+  const state = !focus ? 'idle' : focus.endsAt === null ? 'paused' : 'running';
+  const remaining = focus ? secondsRemaining(focus, now) : focusMinutes * 60;
+  return { state, mode: focus?.mode ?? 'focus', remaining,
+    progress: focus ? Math.min(100, (remaining / focus.seconds) * 100) : 100,
+    countdown: `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`,
+    status: statusLabels[state] };
+}
+
+const sameReading = (a: FocusReading, b: FocusReading) => a.state === b.state && a.mode === b.mode && a.remaining === b.remaining && a.progress === b.progress;
 
 // Persistence belongs to the workspace; transitions and deadlines belong here.
 export function createPomodoro<State extends FocusState>(dependencies: Clock & {
@@ -37,6 +55,18 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
   const { read, update, now, setTimeout: schedule, clearTimeout: unschedule } = dependencies;
   let watching = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const tickListeners = new Set<() => void>();
+  let tickTimer: ReturnType<typeof setTimeout> | undefined;
+  let reading: FocusReading | undefined;
+  /** Enquanto há quem observe e o cronômetro corre, avisa a cada virada de segundo. */
+  function scheduleTick() {
+    if (tickTimer !== undefined) unschedule(tickTimer);
+    tickTimer = undefined;
+    const endsAt = read().focus?.endsAt;
+    if (!tickListeners.size || endsAt == null) return;
+    const delay = (endsAt - now()) % 1000 || 1000;
+    tickTimer = schedule(() => { tickListeners.forEach(listener => listener()); scheduleTick(); }, Math.max(1, delay));
+  }
   function settle() {
     update(state => {
       const focus = state.focus;
@@ -52,6 +82,7 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
     const endsAt = read().focus?.endsAt;
     // A large backwards clock adjustment must not overflow browser timeout limits.
     if (watching && endsAt != null) timer = schedule(refresh, Math.min(2_147_483_647, Math.max(0, endsAt - now())));
+    scheduleTick();
   }
   function change(transition: (state: State) => State) {
     settle();
@@ -90,12 +121,19 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
       });
     },
     cancel() { change(state => state.focus ? { ...state, focus: null } : state); },
-    remaining() {
-      const state = read();
-      const focus = state.focus;
-      if (!focus) return state.focusMinutes * 60;
-      return focus.endsAt === null ? focus.remaining
-        : Math.max(0, Math.min(focus.remaining, Math.ceil((focus.endsAt - now()) / 1000)));
+    /** Leitura atual com o relógio injetado. Retorna o mesmo objeto enquanto nada visível mudar. */
+    read() {
+      const next = readFocus(read(), now());
+      if (!reading || !sameReading(reading, next)) reading = next;
+      return reading;
+    },
+    onTick(listener: () => void) {
+      tickListeners.add(listener);
+      if (tickListeners.size === 1) scheduleTick();
+      return () => {
+        tickListeners.delete(listener);
+        if (!tickListeners.size) scheduleTick();
+      };
     },
   };
 }

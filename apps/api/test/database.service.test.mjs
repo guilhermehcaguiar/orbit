@@ -5,9 +5,6 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DatabaseModule } from '../dist/database/database.module.js';
-import { ProfilesRepository } from '../dist/database/repositories/profiles.repository.js';
-import { UsersModule } from '../dist/modules/users/users.module.js';
-import { UsersService } from '../dist/modules/users/users.service.js';
 import { profiles } from '../dist/database/schema/profiles.js';
 import { DatabaseService } from '../dist/database/database.service.js';
 
@@ -31,7 +28,7 @@ test('DatabaseService does not connect when DATABASE_URL is undefined', async ()
   await service.onModuleDestroy();
 });
 
-test('configured database provides a usable ORM and the correct repository through Nest', async (t) => {
+test('configured database provides a usable ORM through Nest', async (t) => {
   // Pool queries are stubbed so this test verifies Nest wiring without a PostgreSQL server.
   const { Pool } = await import('pg');
   const query = t.mock.method(Pool.prototype, 'query', async () => ({ rows: [] }));
@@ -46,7 +43,6 @@ test('configured database provides a usable ORM and the correct repository throu
         load: [() => ({ DATABASE_URL: 'postgresql://test:test@localhost:5432/test' })],
       }),
       DatabaseModule,
-      UsersModule,
     ],
   })(TestModule);
   const app = await NestFactory.createApplicationContext(TestModule, { logger: false, abortOnError: false });
@@ -57,8 +53,6 @@ test('configured database provides a usable ORM and the correct repository throu
     assert.equal(query.mock.calls[0].arguments[0], 'SELECT 1');
     assert.strictEqual(app.get('DATABASE'), service.getDatabase());
     assert.equal(typeof app.get('DATABASE').select, 'function');
-    const repository = app.get(ProfilesRepository);
-    assert.strictEqual(app.get(UsersService).profilesRepository, repository);
     const sql = service.getDatabase().select().from(profiles).toSQL();
     assert.match(sql.sql, /from "profiles"/);
   } finally {

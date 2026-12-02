@@ -45,6 +45,29 @@ function entryKind(value: unknown): value is EntryKind {
 function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
+/** Limites de texto do Workspace, também usados pelos formulários. */
+export const limits = { subjectName: 100, teacher: 100, entryTitle: 140, displayName: 60 } as const;
+
+type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Política única de Subject: o que é salvo e o que é lido do navegador passam por aqui. */
+function checkSubject(input: Record<string, unknown>): Checked<Omit<Subject, 'id'>> {
+  const name = text(input.name, limits.subjectName);
+  if (!name) return { ok: false, error: 'Informe o nome da disciplina.' };
+  return { ok: true, value: { name, teacher: text(input.teacher, limits.teacher) } };
+}
+
+/** Política única de Entry: data obrigatória exceto em tarefas, conclusão só em tarefas e Subject existente. */
+function checkEntry(input: Record<string, unknown>, subjectIds: ReadonlySet<string>): Checked<Omit<Entry, 'id'>> {
+  const title = text(input.title, limits.entryTitle);
+  if (!title) return { ok: false, error: 'Informe um título.' };
+  const { kind, date } = input;
+  if (!entryKind(kind) || !(validDate(date) || (kind === 'task' && date === ''))) return { ok: false, error: 'Informe uma data válida.' };
+  return { ok: true, value: { kind, title, date: date as string,
+    subjectId: typeof input.subjectId === 'string' && subjectIds.has(input.subjectId) ? input.subjectId : '',
+    done: kind === 'task' && input.done === true } };
+}
+
 function decode(raw: string | null): Workspace {
   if (!raw) return initialWorkspace;
   let saved: unknown;
@@ -54,21 +77,19 @@ function decode(raw: string | null): Workspace {
   const ids = new Set<string>();
   for (const item of Array.isArray(saved.subjects) ? saved.subjects : []) {
     if (!object(item) || typeof item.id !== 'string' || !item.id || ids.has(item.id)) continue;
-    const name = text(item.name, 100);
-    if (!name) continue;
+    const subject = checkSubject(item);
+    if (!subject.ok) continue;
     ids.add(item.id);
-    subjects.push({ id: item.id, name, teacher: text(item.teacher, 100) });
+    subjects.push({ id: item.id, ...subject.value });
   }
   const entries: Entry[] = [];
   const entryIds = new Set<string>();
   for (const item of Array.isArray(saved.entries) ? saved.entries : []) {
-    if (!object(item) || typeof item.id !== 'string' || !item.id || entryIds.has(item.id) || !entryKind(item.kind)) continue;
-    const title = text(item.title, 140);
-    if (!title || !(validDate(item.date) || (item.kind === 'task' && item.date === ''))) continue;
+    if (!object(item) || typeof item.id !== 'string' || !item.id || entryIds.has(item.id)) continue;
+    const entry = checkEntry(item, ids);
+    if (!entry.ok) continue;
     entryIds.add(item.id);
-    entries.push({ id: item.id, kind: item.kind, title, date: item.date,
-      subjectId: typeof item.subjectId === 'string' && ids.has(item.subjectId) ? item.subjectId : '',
-      done: item.kind === 'task' && item.done === true });
+    entries.push({ id: item.id, ...entry.value });
   }
   const sessions: StudySession[] = [];
   for (const item of Array.isArray(saved.sessions) ? saved.sessions : []) {
@@ -83,7 +104,7 @@ function decode(raw: string | null): Workspace {
     && positive(candidate.remaining) && candidate.remaining <= candidate.seconds
     && (candidate.endsAt === null || positive(candidate.endsAt))
     ? { mode: candidate.mode, seconds: candidate.seconds, remaining: candidate.remaining, endsAt: candidate.endsAt } : null;
-  return { name: text(saved.name, 60), focusMinutes: minutes(saved.focusMinutes, 25, 120),
+  return { name: text(saved.name, limits.displayName), focusMinutes: minutes(saved.focusMinutes, 25, 120),
     breakMinutes: minutes(saved.breakMinutes, 5, 60), subjects, entries, sessions, focus };
 }
 
@@ -129,9 +150,9 @@ export function createWorkspace(dependencies: Clock & {
     },
     refresh() { read(); pomodoro.refresh(); notify(); },
     saveSubject(input: { id?: string; name: string; teacher: string }) {
-      const name = text(input.name, 100);
-      if (!name) throw new Error('Informe o nome da disciplina.');
-      const subject = { id: input.id ?? uuid(), name, teacher: text(input.teacher, 100) };
+      const checked = checkSubject(input);
+      if (!checked.ok) throw new Error(checked.error);
+      const subject = { id: input.id ?? uuid(), ...checked.value };
       update(current => {
         if (input.id && !current.subjects.some(item => item.id === input.id)) throw new Error('Esta disciplina foi removida.');
         return { ...current, subjects: input.id ? current.subjects.map(item => item.id === input.id ? subject : item) : [...current.subjects, subject] };
@@ -143,19 +164,19 @@ export function createWorkspace(dependencies: Clock & {
         entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item) }));
     },
     saveEntry(input: { id?: string; kind: EntryKind; title: string; date: string; subjectId: string }) {
-      const title = text(input.title, 140);
-      if (!title) throw new Error('Informe um título.');
-      if (!entryKind(input.kind) || !(validDate(input.date) || (input.kind === 'task' && input.date === ''))) throw new Error('Informe uma data válida.');
-      const entry: Entry = { ...input, id: input.id ?? uuid(), title, done: false };
+      const id = input.id ?? uuid();
+      let entry: Entry | undefined;
       update(current => {
         const existing = input.id ? current.entries.find(item => item.id === input.id) : undefined;
         if (input.id && !existing) throw new Error('Este registro foi removido.');
         if (existing && existing.kind !== input.kind) throw new Error('O tipo do registro não pode ser alterado.');
-        entry.subjectId = current.subjects.some(subject => subject.id === input.subjectId) ? input.subjectId : '';
-        entry.done = existing?.done ?? false;
-        return { ...current, entries: existing ? current.entries.map(item => item.id === entry.id ? entry : item) : [...current.entries, entry] };
+        const checked = checkEntry({ ...input, done: existing?.done ?? false }, new Set(current.subjects.map(subject => subject.id)));
+        if (!checked.ok) throw new Error(checked.error);
+        entry = { id, ...checked.value };
+        const saved = entry;
+        return { ...current, entries: existing ? current.entries.map(item => item.id === id ? saved : item) : [...current.entries, saved] };
       });
-      return entry;
+      return entry as Entry;
     },
     removeEntry(id: string) { update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id) })); },
     toggleTask(id: string) {
@@ -163,7 +184,7 @@ export function createWorkspace(dependencies: Clock & {
     },
     savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number }) {
       if (minutes(input.focusMinutes, 0, 120) === 0 || minutes(input.breakMinutes, 0, 60) === 0) throw new Error('Informe durações inteiras dentro dos limites.');
-      update(current => ({ ...current, ...input, name: text(input.name, 60) }));
+      update(current => ({ ...current, ...input, name: text(input.name, limits.displayName) }));
     },
   };
 }

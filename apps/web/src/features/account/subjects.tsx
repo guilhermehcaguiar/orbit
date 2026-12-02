@@ -4,13 +4,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, IconButton, Input } from '@orbit/design-system';
 import { BlankSlate, EditorDialog, WorkspaceHeading } from '@/features/workspace/presentation';
-import type { Subject } from '@/features/workspace/workspace';
+import { accountMessages, subjectLimits, type AccountSubject as Subject } from '@orbit/contracts';
 
 async function request<T>(path = '', options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/account/subjects${path}`, { ...options, cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(data?.message ?? 'Não foi possível acessar suas disciplinas.');
+    throw new Error(typeof data?.message === 'string' ? data.message : accountMessages.failed);
   }
   return response.status === 204 ? undefined as T : response.json();
 }
@@ -40,7 +40,7 @@ export function AccountSubjects() {
     setBusy(true);
     setError('');
     try {
-      const subject = await request<Subject>(id ? `/${id}` : '', { method: id ? 'PUT' : 'POST', body: JSON.stringify({ name: String(data.get('name')).trim(), teacher: String(data.get('teacher')).trim() }) });
+      const subject = await request<Subject>(id ? `/${id}` : '', { method: id ? 'PUT' : 'POST', body: JSON.stringify({ name: String(data.get('name')), teacher: String(data.get('teacher')) }) });
       setSubjects(current => id ? current.map(item => item.id === id ? subject : item) : [...current, subject]);
       setEditor(null);
       setNotice('Disciplina salva na sua conta.');
@@ -73,8 +73,8 @@ export function AccountSubjects() {
       </li>)}</ul>}
     {editor && <EditorDialog title={editor === 'new' ? 'Nova disciplina' : 'Editar disciplina'} onClose={() => { if (!busy) { setError(''); setEditor(null); } }} focusField>
       <form className="ws-form" onSubmit={save}>
-        <Input label="Nome da disciplina" name="name" defaultValue={editor === 'new' ? '' : editor.name} required maxLength={100} />
-        <Input label="Professor(a)" name="teacher" defaultValue={editor === 'new' ? '' : editor.teacher} maxLength={100} />
+        <Input label="Nome da disciplina" name="name" defaultValue={editor === 'new' ? '' : editor.name} required maxLength={subjectLimits.name} />
+        <Input label="Professor(a)" name="teacher" defaultValue={editor === 'new' ? '' : editor.teacher} maxLength={subjectLimits.teacher} />
         {error && <p role="alert">{error}</p>}
         <div className="ws-form-actions"><Button disabled={busy} variant="secondary" onClick={() => { setError(''); setEditor(null); }}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar disciplina'}</Button></div>
       </form>

@@ -7,14 +7,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
 import { DatabaseModule } from './database/database.module.js';
 import { LoggerModule } from './logger/logger.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
-import { UsersModule } from './modules/users/users.module.js';
 import { SubjectsModule } from './modules/subjects/subjects.module.js';
-import { ScheduleModule } from './modules/schedule/schedule.module.js';
-import { TasksModule } from './modules/tasks/tasks.module.js';
-import { ExamsModule } from './modules/exams/exams.module.js';
-import { FocusModule } from './modules/focus/focus.module.js';
-import { StudyPlansModule } from './modules/study-plans/study-plans.module.js';
-import { AiModule } from './modules/ai/ai.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 
 @Module({
@@ -32,14 +25,7 @@ import { HealthModule } from './modules/health/health.module.js';
     DatabaseModule,
     LoggerModule,
     AuthModule,
-    UsersModule,
     SubjectsModule,
-    ScheduleModule,
-    TasksModule,
-    ExamsModule,
-    FocusModule,
-    StudyPlansModule,
-    AiModule,
     HealthModule,
   ],
 })

@@ -6,8 +6,12 @@ export function localDate(date = new Date()) {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+/** Meio-dia local da data `AAAA-MM-DD`: evita que mudanças de horário de verão troquem o dia. */
+export function atLocalNoon(date: string) {
+  return new Date(`${date}T12:00:00`);
+}
 export function displayDate(date: string) {
-  return date ? new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem prazo';
+  return date ? atLocalNoon(date).toLocaleDateString('pt-BR') : 'Sem prazo';
 }
 export function createLocalDay(clock: Clock & { onResume: (listener: () => void) => () => void }) {
   const listeners = new Set<() => void>();

@@ -4,21 +4,17 @@ import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, Timer } from 'lucide-react';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { displayDate, useLocalDate, useWorkspace, type Entry } from './store';
-import { readDashboard, readStatistics, readStudyPlan } from './workspace-reads';
-import { readFocus } from './pomodoro';
+import { displayDate, useFocus, useLocalDate, useWorkspace } from './store';
+import { dueLabel, readDashboard, readStatistics, readStudyPlan } from './agenda';
 
-const entryNames = { task: 'Tarefa', exam: 'Prova', event: 'Evento' };
 const entryIcons = { task: CheckSquare, exam: ClipboardList, event: CalendarDays };
-const entryRoutes = { task: '/tasks', exam: '/exams', event: '/calendar' };
 
 export function Dashboard() {
   const snapshot = useWorkspace();
   const { name, subjects, focusMinutes } = snapshot;
-  const focus = readFocus(snapshot);
+  const focus = useFocus();
   const today = useLocalDate();
-  const { pendingTasks, upcomingExams, upcoming, week } = readDashboard(snapshot, today);
-  const date = today ? new Date(`${today}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', weekday: 'long' }) : '';
+  const { pendingTasks, upcomingExams, upcoming, week, dateLabel } = readDashboard(snapshot, today);
   const metrics = [
     { value: subjects.length, title: 'Disciplinas', icon: BookOpen, route: '/subjects', kind: 'subject' },
     { value: pendingTasks, title: 'Tarefas pendentes', icon: CheckSquare, route: '/tasks', kind: 'task' },
@@ -26,7 +22,7 @@ export function Dashboard() {
   ];
 
   return <div className="ws-page">
-    <WorkspaceHeading title={name ? `Olá, ${name}!` : 'Seu espaço de estudos'} description={date} action={<Link href={subjects.length ? '/tasks#novo' : '/subjects#novo'} className="orbit-button orbit-button--primary"><Plus size={17} aria-hidden="true" />{subjects.length ? 'Nova tarefa' : 'Nova disciplina'}</Link>} />
+    <WorkspaceHeading title={name ? `Olá, ${name}!` : 'Seu espaço de estudos'} description={dateLabel} action={<Link href={subjects.length ? '/tasks#novo' : '/subjects#novo'} className="orbit-button orbit-button--primary"><Plus size={17} aria-hidden="true" />{subjects.length ? 'Nova tarefa' : 'Nova disciplina'}</Link>} />
     <div className="home-metrics">{metrics.map(({ value, title, icon: Icon, route, kind }) => <Link key={route} href={route} className="ws-panel home-metric">
       <span className="entry-icon" data-kind={kind}><Icon size={19} aria-hidden="true" /></span>
       <span><strong>{value}</strong><span>{title}</span></span>
@@ -37,16 +33,16 @@ export function Dashboard() {
         <div className="ws-section-head"><div><h2 id="home-agenda">Próximos compromissos</h2></div><Link href="/calendar" className="ws-text-link">Ver calendário <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
         {upcoming.length ? <ul className="entry-list">{upcoming.map(item => {
           const Icon = entryIcons[item.kind];
-          return <li key={item.id}><Link className="entry-row entry-row-link" href={entryRoutes[item.kind]}>
+          return <li key={item.id}><Link className="entry-row entry-row-link" href={item.route}>
             <span className="entry-icon" data-kind={item.kind}><Icon size={17} aria-hidden="true" /></span>
-            <span className="entry-copy"><strong>{item.title}</strong><small>{subjects.find(subject => subject.id === item.subjectId)?.name || entryNames[item.kind]}</small></span>
-            <time className="entry-date" dateTime={item.date}>{item.date === today ? 'Hoje' : displayDate(item.date)}</time>
+            <span className="entry-copy"><strong>{item.title}</strong><small>{item.subjectName || item.kindName}</small></span>
+            <time className="entry-date" dateTime={item.date}>{dueLabel(item, today)}</time>
           </Link></li>;
         })}</ul> : <BlankSlate icon={CalendarDays} title="Nenhum compromisso agendado" description="Provas, tarefas com prazo e eventos aparecem aqui." action={<Link href="/calendar" className="orbit-button orbit-button--secondary">Abrir calendário</Link>} />}
       </section>
       <section className="ws-panel home-focus" aria-labelledby="home-focus">
         <h2 id="home-focus"><Timer size={18} aria-hidden="true" /> Pomodoro</h2>
-        <div className="home-focus-reading"><strong>{focus ? (focus.running ? 'Em andamento' : 'Pausado') : `${focusMinutes} min`}</strong><p>{focus?.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
+        <div className="home-focus-reading"><strong>{focus.state === 'idle' ? `${focusMinutes} min` : focus.status}</strong><p>{focus.mode === 'break' ? 'Pausa' : 'Sessão de foco'}</p></div>
         <Link className="orbit-button orbit-button--secondary" href="/pomodoro"><Play size={16} aria-hidden="true" /> Abrir cronômetro</Link>
       </section>
     </div>
@@ -60,16 +56,8 @@ export function Dashboard() {
   </div>;
 }
 
-function planDate(item: Entry, today: string) {
-  if (!item.date) return 'Sem prazo';
-  if (item.date === today) return 'Hoje';
-  if (item.date < today) return 'Em atraso';
-  return displayDate(item.date);
-}
-
 export function StudyPlan() {
   const snapshot = useWorkspace();
-  const { subjects } = snapshot;
   const today = useLocalDate();
   const plan = readStudyPlan(snapshot, today);
 
@@ -80,10 +68,10 @@ export function StudyPlan() {
         const Icon = entryIcons[item.kind];
         return <li key={item.id} className="plan-step">
           <span className="plan-step-number" aria-hidden="true">{index + 1}</span>
-          <Link href={entryRoutes[item.kind]}>
+          <Link href={item.route}>
             <span className="entry-icon" data-kind={item.kind}><Icon size={19} aria-hidden="true" /></span>
-            <span className="entry-copy"><strong>{item.title}</strong><small>{[entryNames[item.kind], subjects.find(subject => subject.id === item.subjectId)?.name].filter(Boolean).join(' · ')}</small></span>
-            <span className="entry-date" data-overdue={Boolean(item.date && item.date < today)}>{planDate(item, today)}</span>
+            <span className="entry-copy"><strong>{item.title}</strong><small>{[item.kindName, item.subjectName].filter(Boolean).join(' · ')}</small></span>
+            <span className="entry-date" data-overdue={item.overdue}>{dueLabel(item, today)}</span>
             <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </li>;

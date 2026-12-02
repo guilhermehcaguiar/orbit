@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createWorkspace, workspaceKey } from '../src/features/workspace/workspace.ts';
-import { readDashboard, readStatistics, readStudyPlan } from '../src/features/workspace/workspace-reads.ts';
+import { readCalendar, readDashboard, readEntries, readReminders, readStatistics, readStudyPlan, readSubjects } from '../src/features/workspace/agenda.ts';
 import { readFocus } from '../src/features/workspace/pomodoro.ts';
 import { clock, storage } from './helpers.mjs';
 
@@ -133,13 +133,13 @@ test('focus pause/resume excludes paused time and records one completed session'
   workspace.pomodoro.start('focus');
   time.advance(20_000);
   workspace.pomodoro.pause();
-  assert.equal(workspace.pomodoro.remaining(), 40);
+  assert.equal(workspace.pomodoro.read().remaining, 40);
   time.advance(120_000);
   assert.equal(workspace.read().sessions.length, 0);
-  assert.equal(workspace.pomodoro.remaining(), 40);
+  assert.equal(workspace.pomodoro.read().remaining, 40);
   workspace.pomodoro.resume();
   time.advance(39_000);
-  assert.equal(workspace.pomodoro.remaining(), 1);
+  assert.equal(workspace.pomodoro.read().remaining, 1);
   time.advance(1_000);
   workspace.refresh();
   workspace.pomodoro.pause();
@@ -185,7 +185,7 @@ test('a paused session survives reload and preferences do not change an active d
   workspace.pomodoro.pause();
   const restored = load();
   restored.savePreferences({ name: '', focusMinutes: 10, breakMinutes: 1 });
-  assert.equal(restored.pomodoro.remaining(), 1470);
+  assert.equal(restored.pomodoro.read().remaining, 1470);
   restored.pomodoro.start('break');
   assert.equal(restored.read().focus.mode, 'focus');
   restored.pomodoro.resume();
@@ -255,6 +255,100 @@ test('focus reading takes status and countdown from the same snapshot', () => {
   const paused = workspace.read();
   assert.equal(readFocus(running, time.now() + 1000).remaining, running.focus.seconds - 1);
   assert.equal(readFocus(paused, time.now() + 1000).remaining, paused.focus.remaining);
-  assert.equal(readFocus(running, time.now()).running, true);
-  assert.equal(readFocus(paused, time.now()).running, false);
+  assert.equal(readFocus(running, time.now()).state, 'running');
+  assert.equal(readFocus(paused, time.now()).state, 'paused');
+});
+
+test('focus reading is the same interface for idle, running and paused, with the injected clock', () => {
+  const { workspace, time } = setup();
+  workspace.savePreferences({ name: '', focusMinutes: 2, breakMinutes: 1 });
+  assert.deepEqual(workspace.pomodoro.read(), { state: 'idle', mode: 'focus', remaining: 120, progress: 100, countdown: '02:00', status: 'Pronto para começar' });
+  workspace.pomodoro.start('focus');
+  time.jump(30_500);
+  const reading = workspace.pomodoro.read();
+  assert.deepEqual([reading.state, reading.remaining, reading.countdown], ['running', 90, '01:30']);
+  assert.equal(workspace.pomodoro.read(), reading, 'unchanged readings keep their identity');
+  workspace.pomodoro.pause();
+  assert.deepEqual([workspace.pomodoro.read().status, workspace.pomodoro.read().remaining], ['Pausado', 90]);
+});
+
+test('ticks fire once per second only while a session runs and an observer listens', () => {
+  const { workspace, time } = setup();
+  workspace.savePreferences({ name: '', focusMinutes: 1, breakMinutes: 1 });
+  let ticks = 0;
+  const stop = workspace.pomodoro.onTick(() => ticks++);
+  assert.equal(time.pending(), 0);
+  workspace.pomodoro.start('focus');
+  time.advance(3_000);
+  assert.equal(ticks, 3);
+  workspace.pomodoro.pause();
+  time.advance(5_000);
+  assert.equal(ticks, 3);
+  assert.equal(time.pending(), 0);
+  workspace.pomodoro.resume();
+  stop();
+  assert.equal(time.pending(), 0);
+});
+
+test('agenda reminders keep overdue tasks and today exams, never past exams or events', () => {
+  const { workspace } = setup();
+  const save = (kind, title, date) => workspace.saveEntry({ kind, title, date, subjectId: '' });
+  save('task', 'Tarefa vencida', '2026-11-20');
+  const done = save('task', 'Tarefa concluída', '2026-11-21');
+  workspace.toggleTask(done.id);
+  save('exam', 'Prova passada', '2026-11-22');
+  save('exam', 'Prova de hoje', '2026-11-27');
+  save('event', 'Evento de hoje', '2026-11-27');
+  save('task', 'Tarefa futura', '2026-11-30');
+  assert.deepEqual(readReminders(workspace.read(), '2026-11-27').map(item => item.title), ['Tarefa vencida', 'Prova de hoje']);
+  assert.deepEqual(readReminders(workspace.read(), ''), []);
+});
+
+test('agenda lists filter by kind, attach subjects and only mark open tasks overdue', () => {
+  const { workspace } = setup();
+  const subject = workspace.saveSubject({ name: 'Física', teacher: '' });
+  workspace.saveEntry({ kind: 'exam', title: 'P1', date: '2026-11-20', subjectId: subject.id });
+  workspace.saveEntry({ kind: 'exam', title: 'P2', date: '2026-12-10', subjectId: '' });
+  workspace.saveEntry({ kind: 'task', title: 'Lista', date: '2026-11-20', subjectId: subject.id });
+  const today = '2026-11-27';
+  const exams = readEntries(workspace.read(), 'exam', 'all', today);
+  assert.deepEqual(exams.map(item => [item.title, item.subjectName, item.route, item.overdue]),
+    [['P1', 'Física', '/exams', false], ['P2', '', '/exams', false]]);
+  assert.deepEqual(readEntries(workspace.read(), 'exam', 'past', today).map(item => item.title), ['P1']);
+  assert.deepEqual(readEntries(workspace.read(), 'exam', 'upcoming', today).map(item => item.title), ['P2']);
+  assert.deepEqual(readEntries(workspace.read(), 'exam', 'upcoming', ''), []);
+  assert.equal(readEntries(workspace.read(), 'task', 'pending', today)[0].overdue, true);
+  assert.deepEqual(readSubjects(workspace.read()).map(item => [item.name, item.tasks, item.done, item.exams]), [['Física', 1, 0, 1]]);
+});
+
+test('agenda calendar starts weeks on Monday and narrows entries to the selected day', () => {
+  const { workspace } = setup();
+  workspace.saveEntry({ kind: 'event', title: 'Revisão', date: '2027-02-01', subjectId: '' });
+  workspace.saveEntry({ kind: 'exam', title: 'Prova', date: '2027-02-28', subjectId: '' });
+  workspace.saveEntry({ kind: 'event', title: 'Março', date: '2027-03-01', subjectId: '' });
+  const month = readCalendar(workspace.read(), '2027-02', '', '2027-02-28');
+  assert.equal(month.cells.length, 28);
+  assert.deepEqual([month.cells[0].date, month.cells[0].count, month.cells.at(-1).isToday], ['2027-02-01', 1, true]);
+  assert.deepEqual(month.entries.map(item => item.title), ['Revisão', 'Prova']);
+  assert.deepEqual(readCalendar(workspace.read(), '2027-02', '2027-02-28', '').entries.map(item => item.title), ['Prova']);
+  assert.equal(readCalendar(workspace.read(), '', '', ''), null);
+});
+
+test('whatever saveEntry and saveSubject accept survives a reload unchanged', () => {
+  const { workspace, load } = setup();
+  const subject = workspace.saveSubject({ name: `  ${'N'.repeat(120)} `, teacher: ' Ana ' });
+  const entries = [
+    workspace.saveEntry({ kind: 'task', title: ' Sem prazo ', date: '', subjectId: subject.id }),
+    workspace.saveEntry({ kind: 'exam', title: 'Prova', date: '2026-12-01', subjectId: 'inexistente' }),
+    workspace.saveEntry({ kind: 'event', title: 'T'.repeat(200), date: '2026-12-02', subjectId: '' }),
+  ];
+  workspace.toggleTask(entries[0].id);
+  workspace.toggleTask(entries[1].id);
+  assert.equal(subject.name.length, 100);
+  assert.equal(entries[1].subjectId, '');
+  assert.deepEqual(load().read().subjects, workspace.read().subjects);
+  assert.deepEqual(load().read().entries, workspace.read().entries);
+  assert.deepEqual(load().read().entries.map(item => item.done), [true, false, false]);
+  assert.throws(() => workspace.saveEntry({ kind: 'exam', title: 'Sem data', date: '', subjectId: '' }), /data válida/);
+  assert.throws(() => workspace.saveSubject({ name: '   ', teacher: '' }), /nome da disciplina/);
 });

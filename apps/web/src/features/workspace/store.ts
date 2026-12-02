@@ -3,9 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import { createWorkspace, initialWorkspace, workspaceKey } from './workspace';
 import { createLocalDay } from './local-day';
+import { readFocus } from './pomodoro';
 
 export type { Entry, EntryKind, Subject, Focus, Workspace } from './workspace';
-export { byDate } from './workspace';
+export { byDate, limits } from './workspace';
 export { localDate, displayDate } from './local-day';
 
 const clock = {
@@ -85,6 +86,15 @@ export function useWorkspace() {
 }
 export function useMemoryOnly() {
   return useSyncExternalStore(subscribe, workspace.isMemoryOnly, () => false);
+}
+const idleFocus = readFocus(initialWorkspace, 0);
+function subscribeFocus(listener: () => void) {
+  const unsubscribe = subscribe(listener);
+  const stopTick = workspace.pomodoro.onTick(listener);
+  return () => { stopTick(); unsubscribe(); };
+}
+export function useFocus() {
+  return useSyncExternalStore(subscribeFocus, workspace.pomodoro.read, () => idleFocus);
 }
 export function useLocalDate() {
   return useSyncExternalStore(day.subscribe, day.read, () => '');

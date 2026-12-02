@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { workspace, useMemoryOnly, useWorkspace } from './store';
-import { readFocus } from './pomodoro';
+import { limits, workspace, useFocus, useMemoryOnly, useWorkspace } from './store';
 
 export function WorkspaceStorageNotice() {
   const memoryOnly = useMemoryOnly();
@@ -14,21 +13,12 @@ export function WorkspaceStorageNotice() {
 }
 
 export function Pomodoro() {
-  const snapshot = useWorkspace();
-  const { focusMinutes, sessions } = snapshot;
-  const focus = readFocus(snapshot);
-  const [, renderClock] = useState(0);
-  const endsAt = focus?.deadline;
-  useEffect(() => {
-    if (!endsAt) return;
-    const ticker = window.setInterval(() => renderClock(value => value + 1), 250);
-    return () => window.clearInterval(ticker);
-  }, [endsAt]);
-  const remaining = focus?.remaining ?? focusMinutes * 60;
-  const countdown = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+  const { sessions } = useWorkspace();
+  const focus = useFocus();
+  const running = focus.state === 'running';
 
   function toggle() {
-    if (endsAt) workspace.pomodoro.pause();
+    if (running) workspace.pomodoro.pause();
     else workspace.pomodoro.resume();
   }
 
@@ -37,25 +27,25 @@ export function Pomodoro() {
   return <div className="ws-page">
     <WorkspaceHeading title="Pomodoro" description="Reserve um intervalo para estudar com foco." action={<Link href="/settings" className="orbit-button orbit-button--secondary">Ajustar duração</Link>} />
     <div className="focus-layout">
-      <section className="ws-panel focus-main" aria-label="Cronômetro Pomodoro" data-mode={focus?.mode ?? 'focus'}>
-        <div className="focus-session-state"><span />{focus ? endsAt ? 'Em andamento' : 'Pausado' : 'Pronto para começar'}</div>
-        <div className="focus-dial" style={{ '--focus-remaining': `${focus ? focus.progress : 100}%` } as CSSProperties}>
+      <section className="ws-panel focus-main" aria-label="Cronômetro Pomodoro" data-mode={focus.mode}>
+        <div className="focus-session-state"><span />{focus.status}</div>
+        <div className="focus-dial" style={{ '--focus-remaining': `${focus.progress}%` } as CSSProperties}>
           <div className="focus-dial-inner">
-            {focus?.mode === 'break' ? <Coffee size={22} aria-hidden="true" /> : <Timer size={22} aria-hidden="true" />}
-            <p>{focus?.mode === 'break' ? 'Pausa' : 'Tempo de foco'}</p>
-            <strong role="timer" aria-label="Tempo restante">{countdown}</strong>
+            {focus.mode === 'break' ? <Coffee size={22} aria-hidden="true" /> : <Timer size={22} aria-hidden="true" />}
+            <p>{focus.mode === 'break' ? 'Pausa' : 'Tempo de foco'}</p>
+            <strong role="timer" aria-label="Tempo restante">{focus.countdown}</strong>
           </div>
         </div>
         <div className="focus-actions">
-          {focus ? <>
-            <Button onClick={toggle} icon={endsAt ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}>{endsAt ? 'Pausar' : 'Retomar'}</Button>
+          {focus.state !== 'idle' ? <>
+            <Button onClick={toggle} icon={running ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}>{running ? 'Pausar' : 'Retomar'}</Button>
             <Button variant="secondary" onClick={workspace.pomodoro.cancel}>Cancelar sessão</Button>
           </> : <>
             <Button onClick={() => workspace.pomodoro.start('focus')} icon={<Play size={16} aria-hidden="true" />}>Iniciar foco</Button>
             <Button variant="secondary" onClick={() => workspace.pomodoro.start('break')}>Iniciar pausa</Button>
           </>}
         </div>
-        <span className="orbit-sr-only" role="status">{focus ? endsAt ? 'Cronômetro em andamento' : 'Cronômetro pausado' : `${sessions.length} sessões de foco concluídas`}</span>
+        <span className="orbit-sr-only" role="status">{focus.state === 'idle' ? `${sessions.length} sessões de foco concluídas` : running ? 'Cronômetro em andamento' : 'Cronômetro pausado'}</span>
       </section>
       <aside className="ws-panel focus-history" aria-labelledby="focus-history-title">
         <div className="ws-section-head"><div><h2 id="focus-history-title">Sessões recentes</h2></div><Link href="/statistics" className="ws-text-link" aria-label="Ver estatísticas"><ArrowUpRight size={16} aria-hidden="true" /></Link></div>
@@ -91,7 +81,7 @@ export function Settings() {
       <form className="ws-panel settings-form" key={JSON.stringify([name, focusMinutes, breakMinutes])} onSubmit={save} onChange={() => setSaved(false)}>
         <section aria-labelledby="settings-profile">
           <h2 id="settings-profile">Perfil local</h2>
-          <Input label="Nome de exibição" name="name" defaultValue={name} maxLength={60} />
+          <Input label="Nome de exibição" name="name" defaultValue={name} maxLength={limits.displayName} />
         </section>
         <section aria-labelledby="settings-focus">
           <h2 id="settings-focus">Duração do Pomodoro</h2>

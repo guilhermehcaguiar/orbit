@@ -6,13 +6,12 @@ import { ArrowUpRight, Search } from 'lucide-react';
 import { SearchInput } from '@orbit/design-system';
 import { navigation } from '@/features/workspace/navigation';
 import { useWorkspace } from '@/features/workspace/store';
+import { readSearchIndex } from '@/features/workspace/agenda';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-const entryRoutes = { task: '/tasks', exam: '/exams', event: '/calendar' };
-const entryNames = { task: 'Tarefa', exam: 'Prova', event: 'Evento' };
 
 export function HeaderSearch() {
-  const { subjects, entries } = useWorkspace();
+  const snapshot = useWorkspace();
   const summaryId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -20,8 +19,7 @@ export function HeaderSearch() {
   const term = normalize(query);
   const searchable = [
     ...navigation.map(item => ({ id: item.href, title: item.label, href: item.href, type: 'Tela' })),
-    ...subjects.map(item => ({ id: item.id, title: item.name, href: '/subjects', type: 'Disciplina' })),
-    ...entries.map(item => ({ id: item.id, title: item.title, href: entryRoutes[item.kind], type: entryNames[item.kind] })),
+    ...readSearchIndex(snapshot),
   ];
   const matches = searchable.filter(item => normalize(item.title).includes(term)).slice(0, 7);
   const showResults = focused && Boolean(term);
