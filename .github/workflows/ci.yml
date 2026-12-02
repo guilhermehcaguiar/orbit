@@ -40,3 +40,42 @@ jobs:
             apps/web/playwright-report/
             apps/web/test-results/
           retention-days: 7
+
+  # Depois dos testes, em push na main: aplica as migrations novas no banco de produção e reaplica os
+  # privilégios do runtime. O Render publica a API só quando todos os checks do commit passam.
+  migrate:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check migration credentials
+        id: credentials
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Segredo DATABASE_MIGRATION_URL ausente no ambiente production: migrations não aplicadas (docs/DEPLOYMENT.md)."; fi
+      - name: Apply database migrations
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+        run: npm run db:migrate --workspace @orbit/api
+      - name: Grant runtime privileges
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+          RUNTIME_ROLE: ${{ vars.RUNTIME_ROLE || 'orbit_render_runtime' }}
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v role="$RUNTIME_ROLE" -f apps/api/scripts/runtime-grants.sql
+

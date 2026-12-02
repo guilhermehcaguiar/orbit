@@ -7,7 +7,7 @@ Estado verificado em 02/12/2026. Confirme os commits ativos nos painéis antes d
 | Recurso | Estado |
 | --- | --- |
 | Web | [orbit-estudos.vercel.app](https://orbit-estudos.vercel.app), na Vercel, publicada a cada push na `main` (projeto `orbit`, Root Directory `apps/web`) |
-| API | [orbit-api no Render](https://dashboard.render.com/web/srv-dc659ih5efls73aie5ig), plano Free em Virginia, com deploy automático desligado: cada push na `main` pede um deploy manual |
+| API | [orbit-api no Render](https://dashboard.render.com/web/srv-dc659ih5efls73aie5ig), plano Free em Virginia, com deploy automático da `main` quando todos os checks do commit passam (`autoDeployTrigger: checksPass`) |
 | Banco | Neon, projeto `blue-star-61894712`, banco `orbit_clerk` com o papel de runtime `orbit_render_runtime`. O banco `orbit_render` guarda o schema do `ea0aeff` e fica para rollback |
 | Identidade | Clerk, aplicação `app_3Mmv67LgGYqitPQXLTjW0oWDwUn`, instância de desenvolvimento (`well-kid-735.clerk.accounts.dev`) |
 | CI | GitHub Actions (`.github/workflows/ci.yml`) roda lint, tipos, testes e Playwright em cada push |
@@ -16,20 +16,20 @@ A web exige conta em todo o workspace e sincroniza o documento do Workspace pela
 
 ### A cada push na `main`
 
-A web é publicada sozinha. Para a API e o banco acompanharem, nesta ordem:
+Tudo é automático, na ordem certa:
 
-1. **Migrations novas** em `apps/api/drizzle/`: aplique no `orbit_clerk` com o papel dono e conceda ao runtime o que a migration pedir (a `0003` pede `GRANT SELECT, INSERT, UPDATE ON public.workspaces TO orbit_render_runtime`).
+1. A Vercel publica a web.
+2. O GitHub Actions roda o job `check` (lint, tipos, testes e Playwright) e, se passar, o job `migrate` no ambiente `production`: aplica as migrations novas no `orbit_clerk` e reaplica os privilégios do runtime (`apps/api/scripts/runtime-grants.sql`).
+3. Com todos os checks verdes, o Render publica a API do mesmo commit. Um check vermelho segura a API na versão anterior.
 
-   ```sh
-   export DATABASE_URL="$(neonctl connection-string production --project-id blue-star-61894712 --database-name orbit_clerk --role-name neondb_owner)"
-   npm run db:migrate --workspace @orbit/api
-   psql "$DATABASE_URL" -c "GRANT SELECT, INSERT, UPDATE ON public.workspaces TO orbit_render_runtime;"
-   ```
+O job `migrate` precisa do segredo `DATABASE_MIGRATION_URL` no ambiente `production` do GitHub, com a URL direta do papel dono do banco. Sem ele, o job pula as migrations com um aviso. Para cadastrar sem expor a credencial:
 
-2. **Deploy da API** do mesmo commit no Render (painel, ou ligue o deploy automático da `main` em Settings → Build & Deploy).
-3. **Verificação**: `node scripts/verify-deployment.mjs https://orbit-estudos.vercel.app "$(git rev-parse HEAD)"` confere que web e API estão no mesmo commit e que o banco tem RLS e privilégios corretos.
+```sh
+neonctl connection-string production --project-id blue-star-61894712 --database-name orbit_clerk --role-name neondb_owner \
+  | gh secret set DATABASE_MIGRATION_URL --env production
+```
 
-Valide migrations novas antes numa branch do Neon criada a partir de `production` (`neonctl branches create --name <nome> --parent production`), com a API local apontando para ela.
+Uma migration nova que exige um privilégio novo do runtime entra também em `runtime-grants.sql`. Valide migrations antes numa branch do Neon criada a partir de `production` (`neonctl branches create --name <nome> --parent production`), com a API local apontando para ela. Depois do deploy, confira com `node scripts/verify-deployment.mjs https://orbit-estudos.vercel.app "$(git rev-parse HEAD)"`.
 
 ### Rollback
 
