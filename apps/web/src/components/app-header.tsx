@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, ChevronRight } from 'lucide-react';
+import { Bell, BookOpen, ChevronRight } from 'lucide-react';
+import { UserButton } from '@clerk/nextjs';
 import { Avatar, Badge, IconButton, ThemeToggle, Tooltip } from '@orbit/design-system';
 import { byDate, displayDate, useLocalDate, useWorkspace } from '@/features/workspace/store';
 import { navigation } from '@/features/workspace/navigation';
@@ -26,7 +27,9 @@ export function AppHeader({ accountAvailable = false }: { accountAvailable?: boo
           {reminders.length ? <ul>{reminders.map(item => <li key={item.id}><strong>{item.title}</strong><p>{displayDate(item.date)}</p></li>)}</ul> : <p>Nenhum prazo vencido ou previsto para hoje.</p>}
         </div>
       </div>
-      <Tooltip content={accountAvailable ? 'Minha conta' : 'Configurações'}><Link className="avatar-control" href={accountAvailable ? '/account/subjects' : '/settings'} aria-label={accountAvailable ? 'Minha conta' : 'Configurações'}><Avatar name={name || 'Estudante'} /></Link></Tooltip>
+      {accountAvailable
+        ? <UserButton><UserButton.MenuItems><UserButton.Link label="Disciplinas da conta" labelIcon={<BookOpen size={16} />} href="/account/subjects" /></UserButton.MenuItems></UserButton>
+        : <Tooltip content="Configurações"><Link className="avatar-control" href="/settings" aria-label="Configurações"><Avatar name={name || 'Estudante'} /></Link></Tooltip>}
     </div>
   </header>;
 }

@@ -26,19 +26,36 @@ function onResume(listener: () => void) {
   };
 }
 
+let owner: string | null = null;
+const scoped = (key: string) => owner ? `${key}:${owner}` : key;
+
 export const workspace = createWorkspace({ ...clock,
   uuid: () => crypto.randomUUID(),
   storage: {
-    getItem: key => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value),
+    getItem: key => localStorage.getItem(scoped(key)),
+    setItem: (key, value) => localStorage.setItem(scoped(key), value),
   },
 });
+
+/** Separa os registros do navegador por conta. O espaço anterior ao login passa para a primeira conta que entrar. */
+export function setWorkspaceOwner(userId: string) {
+  if (owner === userId) return;
+  owner = userId;
+  try {
+    const legacy = localStorage.getItem(workspaceKey);
+    if (legacy !== null && localStorage.getItem(scoped(workspaceKey)) === null) {
+      localStorage.setItem(scoped(workspaceKey), legacy);
+      localStorage.removeItem(workspaceKey);
+    }
+  } catch { /* Sem armazenamento, o espaço segue só em memória. */ }
+  workspace.read();
+}
 const day = createLocalDay({ ...clock, onResume });
 let subscribers = 0;
 let stopFocus: (() => void) | undefined;
 
 function onStorage(event: StorageEvent) {
-  if (event.key === workspaceKey || event.key === null) workspace.refresh();
+  if (event.key === scoped(workspaceKey) || event.key === null) workspace.refresh();
 }
 
 function subscribe(listener: () => void) {

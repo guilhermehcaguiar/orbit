@@ -8,6 +8,7 @@ export function Navbar() {
       <Brand />
       <nav className="public-navigation" aria-label="Navegação principal">
         <a className="public-nav-link" href="#recursos">Ferramentas</a>
+        <Link className="public-nav-link" href="/login">Entrar</Link>
         <Link className="orbit-button orbit-button--secondary" href="/app">Abrir meu espaço <ArrowUpRight size={16} aria-hidden="true" /></Link>
       </nav>
     </div>

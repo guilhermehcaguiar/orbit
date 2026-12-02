@@ -63,7 +63,7 @@ export function AccountSubjects() {
 
   return <div className="ws-page">
     <WorkspaceHeading title="Disciplinas da minha conta" description="Estas disciplinas ficam salvas na conta e podem ser acessadas em outros dispositivos." action={<Button disabled={loading || busy || Boolean(error)} icon={<Plus size={17} aria-hidden="true" />} onClick={() => setEditor('new')}>Nova disciplina</Button>} />
-    <p className="work-notice">Os registros do espaço local continuam neste navegador. As tarefas, provas e sessões de foco ainda pertencem ao espaço local.</p>
+    <p className="work-notice">Estas disciplinas ficam salvas na conta e aparecem em qualquer dispositivo. Tarefas, provas e sessões de foco ficam separadas por conta neste navegador.</p>
     <p role="status" className="orbit-sr-only">{notice}</p>
     {error && <div role="alert" className="work-notice"><p>{error}</p>{!editor && !removing && <Button variant="secondary" onClick={() => { setError(''); setLoading(true); setRetry(value => value + 1); }}>Tentar novamente</Button>}</div>}
     {loading ? <p role="status">Carregando disciplinas…</p> : !error && subjects.length === 0 ? <div className="ws-panel"><BlankSlate icon={BookOpen} title="Nenhuma disciplina na conta" description="Adicione sua primeira disciplina para acessá-la em outros dispositivos." /></div> :

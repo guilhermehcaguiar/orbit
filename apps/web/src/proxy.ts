@@ -2,8 +2,11 @@ import { clerkMiddleware } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest, type NextFetchEvent } from 'next/server';
 import { accountEnabled } from './features/account/config';
 
+const workspacePaths = ['/app', '/calendar', '/subjects', '/tasks', '/exams', '/pomodoro', '/ai', '/statistics', '/settings'];
+const requiresAccount = (path: string) => path.startsWith('/account') || workspacePaths.includes(path);
+
 const authenticate = clerkMiddleware(async (auth, request) => {
-  if (request.nextUrl.pathname.startsWith('/account')) await auth.protect();
+  if (requiresAccount(request.nextUrl.pathname)) await auth.protect();
 }, () => ({
   signInUrl: '/login',
   signUpUrl: '/cadastro',
@@ -19,5 +22,6 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ['/account/:path*', '/api/account/:path*', '/login', '/cadastro'],
+  matcher: ['/account/:path*', '/api/account/:path*', '/login', '/cadastro',
+    '/app', '/calendar', '/subjects', '/tasks', '/exams', '/pomodoro', '/ai', '/statistics', '/settings'],
 };

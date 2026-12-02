@@ -4,15 +4,22 @@ Autenticação confirma quem está usando o Orbit; autorização limita os regis
 à identidade verificada. O Clerk cuida de cadastro, login, recuperação de acesso
 e sessão. O Orbit não recebe nem armazena senhas.
 
-## Dois espaços
+## Acesso por conta
 
-- As rotas atuais do workspace local continuam públicas e salvam os registros
-  no navegador. Nenhum dado local é enviado automaticamente.
-- `/account/subjects` exige sessão Clerk e oferece criação, edição, listagem e
-  remoção de disciplinas persistentes. O avatar do espaço local leva à conta
-  quando a autenticação está configurada.
-- Tarefas, provas, calendário e foco ainda não são sincronizados com a conta.
-  A importação das disciplinas locais é um incremento futuro.
+- Com o Clerk configurado, o `proxy.ts` exige sessão em todo o workspace
+  (`/app` e as seções da navegação) e em `/account`. Visitantes sem sessão vão
+  para `/login` e voltam à página pedida depois de entrar.
+- Os registros do workspace ficam no navegador, em uma chave por conta
+  (`orbit.workspace.v1:<userId>`). Contas diferentes no mesmo navegador não
+  veem os dados umas das outras. O espaço salvo antes do login passa para a
+  primeira conta que entrar naquele navegador.
+- `/account/subjects` mantém as disciplinas persistentes no PostgreSQL. O menu
+  da conta no header leva a essa página.
+- Tarefas, provas, calendário e foco ainda não são sincronizados entre
+  dispositivos. Essa sincronização é o próximo incremento.
+- Sem as chaves do Clerk, o workspace abre sem conta apenas em desenvolvimento
+  e testes. Na produção da Vercel (`VERCEL_ENV=production`), a ausência das
+  chaves interrompe a renderização.
 
 ## Operação gratuita
 

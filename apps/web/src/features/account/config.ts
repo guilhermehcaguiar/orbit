@@ -6,6 +6,9 @@ export function accountEnabled() {
   if (Boolean(publishableKey) !== Boolean(secretKey)) {
     throw new Error('Configure both Clerk keys or leave both unset for the local workspace.');
   }
+  if (!publishableKey && process.env.VERCEL_ENV === 'production') {
+    throw new Error('Production requires the Clerk keys: the workspace is only available with an account.');
+  }
   return Boolean(publishableKey && secretKey);
 }
 
