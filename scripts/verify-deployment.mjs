@@ -17,7 +17,7 @@ async function verify(origin, revision) {
       assert.equal(status.revision, revision, 'A revisão publicada difere da solicitada.');
       assert.equal(status.database, 'up', 'O banco não passou na verificação.');
       assert.equal((await request('/login')).status, 200, 'A página de login está indisponível.');
-      assert.equal((await request('/api/account/subjects')).status, 401, 'O acesso anônimo deve receber HTTP 401.');
+      assert.equal((await request('/api/account/workspace')).status, 401, 'O acesso anônimo ao Workspace deve receber HTTP 401.');
       console.log(`Orbit pronto em ${origin}, revisão ${revision}.`);
       return;
     } catch (error) {

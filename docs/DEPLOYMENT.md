@@ -113,4 +113,4 @@ A Vercel e o Render fornecem os SHAs em `VERCEL_GIT_COMMIT_SHA` e `RENDER_GIT_CO
 node scripts/verify-deployment.mjs https://orbit-estudos.vercel.app "$(git rev-parse HEAD)"
 ```
 
-O comando verifica a revisão de ambos os processos, a prontidão do PostgreSQL com RLS e privilégios de runtime, a disponibilidade da página de login e a rejeição de acesso anônimo a disciplinas. Valide também cadastro, login e CRUD com uma conta sintética na origem candidata antes da promoção. A revisão legada em produção usa outro contrato e precisa passar pela migração de ambiente antes de trocar para Clerk.
+O comando verifica a revisão de ambos os processos, a prontidão do PostgreSQL com RLS e privilégios de runtime, a disponibilidade da página de login e a rejeição de acesso anônimo ao Workspace. Valide também cadastro, login e CRUD com uma conta sintética na origem candidata antes da promoção. A revisão legada em produção usa outro contrato e precisa passar pela migração de ambiente antes de trocar para Clerk.

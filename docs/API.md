@@ -84,11 +84,11 @@ implementados. Os caminhos são relativos a `/api/v1`.
 - `DELETE /semesters/:id`
 
 ### Subjects
-- `GET /subjects` (implementado)
-- `POST /subjects` (implementado)
+- `GET /subjects`
+- `POST /subjects`
 - `GET /subjects/:id`
 - `PATCH /subjects/:id`
-- `DELETE /subjects/:id` (implementado)
+- `DELETE /subjects/:id`
 - `GET /subjects/:id/overview`
 
 ### Schedules

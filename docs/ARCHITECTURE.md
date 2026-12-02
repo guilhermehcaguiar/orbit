@@ -17,7 +17,7 @@ Arquitetura **modular monolith** em monorepo. É uma estrutura profissional, sim
 - React 19.3
 - Tailwind CSS 4.x
 - Pacote interno `@orbit/design-system`, Lucide e fontes locais.
-- Workspace exige conta quando o Clerk está configurado; os registros ficam no navegador, separados por conta. `/account/subjects` usa a API pelo gateway da conta (`features/account/gateway.ts`), com a sessão e o upstream como adapters.
+- Workspace exige conta quando o Clerk está configurado e sincroniza um documento por conta (ADR-008) pelo gateway da conta (`features/account/gateway.ts`), com a sessão e o upstream como adapters.
 - React Hook Form, Zod e TanStack Query são opções já consideradas para formulários e estado remoto. A decisão fica para quando houver integração.
 
 ### Backend — `apps/api`
@@ -29,7 +29,7 @@ Arquitetura **modular monolith** em monorepo. É uma estrutura profissional, sim
 ### Dados
 - PostgreSQL e Drizzle com migrations SQL versionadas e driver `pg`.
 - Neon PostgreSQL Free é o banco da hospedagem planejada. O banco local é opcional.
-- Clerk para identidade externa opcional; RLS em `user_identities` e `subjects`. Armazenamento de objetos fica para ciclo posterior.
+- Clerk para identidade externa opcional; RLS em `user_identities`, `subjects` e `workspaces`. Armazenamento de objetos fica para ciclo posterior.
 - pgvector para embeddings quando RAG for habilitado.
 
 ### Jobs e cache
