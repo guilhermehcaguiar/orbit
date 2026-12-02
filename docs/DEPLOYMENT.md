@@ -2,18 +2,38 @@
 
 ## Produção atual
 
-Estado verificado em 29/11/2026. Confirme os commits ativos nos painéis antes de operar.
+Estado verificado em 02/12/2026. Confirme os commits ativos nos painéis antes de operar.
 
 | Recurso | Estado |
 | --- | --- |
-| Web | [orbit-estudos.vercel.app](https://orbit-estudos.vercel.app), na Vercel |
-| API | [orbit-api no Render](https://dashboard.render.com/web/srv-dc659ih5efls73aie5ig), plano Free em Virginia, com deploy automático desligado |
-| Banco | Neon, banco `orbit_render` com credencial de runtime restrita |
-| Revisão pública | `ea0aeff`, preservada em `deploy/orbit-production-ea0aeff` |
+| Web | [orbit-estudos.vercel.app](https://orbit-estudos.vercel.app), na Vercel, publicada a cada push na `main` (projeto `orbit`, Root Directory `apps/web`) |
+| API | [orbit-api no Render](https://dashboard.render.com/web/srv-dc659ih5efls73aie5ig), plano Free em Virginia, com deploy automático desligado: cada push na `main` pede um deploy manual |
+| Banco | Neon, projeto `blue-star-61894712`, banco `orbit_clerk` com o papel de runtime `orbit_render_runtime`. O banco `orbit_render` guarda o schema do `ea0aeff` e fica para rollback |
+| Identidade | Clerk, aplicação `app_3Mmv67LgGYqitPQXLTjW0oWDwUn`, instância de desenvolvimento (`well-kid-735.clerk.accounts.dev`) |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) roda lint, tipos, testes e Playwright em cada push |
 
-A revisão pública usa o fluxo de contas anterior. A `main` usa Clerk e migrations próprias. A Vercel atualmente ignora builds de produção sem a rota antiga `/api/orbit/[...endpoint]`. Antes de promover Clerk, valide uma origem candidata com banco isolado e planeje a alteração dessa regra. O [healthcheck público atual](https://orbit-estudos.vercel.app/api/orbit/health) verifica a integração da revisão em produção.
+A web exige conta em todo o workspace e sincroniza o documento do Workspace pela API (`/api/v1/workspace`). Com a API ou a migration `0003_workspaces` atrasadas, o app continua funcionando no navegador e o rodapé mostra "Sem conexão" até a sincronização voltar.
 
-As etapas abaixo descrevem a publicação de uma candidata. Confirme o uso pessoal ou não comercial para a Vercel Hobby e verifique a existência de dados legados antes de preparar o banco.
+### A cada push na `main`
+
+A web é publicada sozinha. Para a API e o banco acompanharem, nesta ordem:
+
+1. **Migrations novas** em `apps/api/drizzle/`: aplique no `orbit_clerk` com o papel dono e conceda ao runtime o que a migration pedir (a `0003` pede `GRANT SELECT, INSERT, UPDATE ON public.workspaces TO orbit_render_runtime`).
+
+   ```sh
+   export DATABASE_URL="$(neonctl connection-string production --project-id blue-star-61894712 --database-name orbit_clerk --role-name neondb_owner)"
+   npm run db:migrate --workspace @orbit/api
+   psql "$DATABASE_URL" -c "GRANT SELECT, INSERT, UPDATE ON public.workspaces TO orbit_render_runtime;"
+   ```
+
+2. **Deploy da API** do mesmo commit no Render (painel, ou ligue o deploy automático da `main` em Settings → Build & Deploy).
+3. **Verificação**: `node scripts/verify-deployment.mjs https://orbit-estudos.vercel.app "$(git rev-parse HEAD)"` confere que web e API estão no mesmo commit e que o banco tem RLS e privilégios corretos.
+
+Valide migrations novas antes numa branch do Neon criada a partir de `production` (`neonctl branches create --name <nome> --parent production`), com a API local apontando para ela.
+
+### Rollback
+
+Volte web e API a um commit compatível com o schema atual. Para voltar ao fluxo anterior ao Clerk, aponte a `DATABASE_URL` do Render para `/orbit_render` e publique o `ea0aeff` nos dois serviços.
 
 ## Ambientes e ordem de publicação
 

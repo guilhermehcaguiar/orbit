@@ -16,11 +16,14 @@ acompanhar uma agenda mensal, usar o Pomodoro e consultar estatísticas e um
 plano por prazos. Preferências e registros são salvos no navegador. Valide o
 fluxo com o MVP local antes de integrar identidade, banco e hospedagem.
 
-## Primeiro fluxo conectado
+## Workspace por conta (entregue)
 
-`/account/subjects` oferece disciplinas por conta com Clerk e PostgreSQL
-configurados. O workspace local continua independente. Tarefas, provas, foco
-e importação local são os próximos incrementos. Consulte [Autenticação](AUTHENTICATION.md).
+O workspace exige conta (Clerk) e sincroniza disciplinas, aulas, tarefas, provas,
+sessões de foco e preferências como um documento por conta (ADR-008). Também
+entraram provas com peso e notas, aulas semanais com visão de semana, Pomodoro
+ligado a tarefas e provas com pausa longa, estatísticas com insights e o plano
+de estudos por regras. Próximos: IA explicando e ajustando o plano (Fase 3),
+PWA e notificações (Fase 5). Consulte [Autenticação](AUTHENTICATION.md).
 
 ## Fase 1 — Evolução do core acadêmico
 - onboarding;

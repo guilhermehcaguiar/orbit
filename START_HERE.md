@@ -5,8 +5,8 @@ Comece pelo [README](README.md) para rodar o projeto e pelo [AGENTS.md](AGENTS.m
 
 ## Estado de retomada
 
-- Na `main`, o Workspace funciona no navegador. A área de disciplinas por conta usa Clerk e PostgreSQL quando o ambiente está configurado. Consulte [Autenticação](docs/AUTHENTICATION.md).
-- Para retomar a publicação com Clerk, valide cadastro, login e gravação de disciplinas em um ambiente isolado. O [runbook](docs/DEPLOYMENT.md#produção-atual) registra a revisão ativa e a [verificação da candidata](docs/DEPLOYMENT.md#verificação-da-publicação-com-clerk).
+- A produção usa Clerk: o workspace exige conta e sincroniza um documento por conta (ADR-008). Consulte [Autenticação](docs/AUTHENTICATION.md).
+- O [runbook](docs/DEPLOYMENT.md#produção-atual) registra os serviços, o que fazer a cada push (migrations, deploy da API, verificação) e o rollback.
 - O [roadmap](docs/ROADMAP.md) mantém a direção do produto. Use o histórico Git e o código para conferir o que já foi entregue.
 
 `FILE_INDEX.txt` e `starter/` registram o pacote base original. Para desenvolver,
