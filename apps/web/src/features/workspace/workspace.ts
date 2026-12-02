@@ -10,11 +10,17 @@ export interface Entry {
   date: string;
   subjectId: string;
   done: boolean;
+  /** Quando a tarefa foi concluída; nulo se aberta. */
+  completedAt: number | null;
+  /** Quando o registro foi criado; nulo nos registros anteriores a este campo. */
+  createdAt: number | null;
 }
 export interface Workspace {
   name: string;
   focusMinutes: number;
   breakMinutes: number;
+  /** Meta semanal de foco, em minutos. */
+  weeklyGoalMinutes: number;
   subjects: Subject[];
   entries: Entry[];
   sessions: StudySession[];
@@ -22,7 +28,7 @@ export interface Workspace {
 }
 export const workspaceKey = 'orbit.workspace.v1';
 export const initialWorkspace: Workspace = {
-  name: '', focusMinutes: 25, breakMinutes: 5,
+  name: '', focusMinutes: 25, breakMinutes: 5, weeklyGoalMinutes: 300,
   subjects: [], entries: [], sessions: [], focus: null,
 };
 function object(value: unknown): value is Record<string, unknown> {
@@ -65,7 +71,9 @@ function checkEntry(input: Record<string, unknown>, subjectIds: ReadonlySet<stri
   if (!entryKind(kind) || !(validDate(date) || (kind === 'task' && date === ''))) return { ok: false, error: 'Informe uma data válida.' };
   return { ok: true, value: { kind, title, date: date as string,
     subjectId: typeof input.subjectId === 'string' && subjectIds.has(input.subjectId) ? input.subjectId : '',
-    done: kind === 'task' && input.done === true } };
+    done: kind === 'task' && input.done === true,
+    completedAt: kind === 'task' && input.done === true && positive(input.completedAt) ? input.completedAt : null,
+    createdAt: positive(input.createdAt) ? input.createdAt : null } };
 }
 
 function decode(raw: string | null): Workspace {
@@ -94,7 +102,8 @@ function decode(raw: string | null): Workspace {
   const sessions: StudySession[] = [];
   for (const item of Array.isArray(saved.sessions) ? saved.sessions : []) {
     if (object(item) && positive(item.endedAt) && positive(item.seconds) && item.seconds <= 7200) {
-      sessions.push({ endedAt: item.endedAt, seconds: item.seconds });
+      sessions.push({ endedAt: item.endedAt, seconds: item.seconds,
+        subjectId: typeof item.subjectId === 'string' && ids.has(item.subjectId) ? item.subjectId : '' });
     }
   }
   const candidate = saved.focus;
@@ -103,9 +112,11 @@ function decode(raw: string | null): Workspace {
     && positive(candidate.seconds) && candidate.seconds <= 7200
     && positive(candidate.remaining) && candidate.remaining <= candidate.seconds
     && (candidate.endsAt === null || positive(candidate.endsAt))
-    ? { mode: candidate.mode, seconds: candidate.seconds, remaining: candidate.remaining, endsAt: candidate.endsAt } : null;
+    ? { mode: candidate.mode, seconds: candidate.seconds, remaining: candidate.remaining, endsAt: candidate.endsAt,
+      subjectId: typeof candidate.subjectId === 'string' && ids.has(candidate.subjectId) ? candidate.subjectId : '' } : null;
   return { name: text(saved.name, limits.displayName), focusMinutes: minutes(saved.focusMinutes, 25, 120),
-    breakMinutes: minutes(saved.breakMinutes, 5, 60), subjects, entries, sessions, focus };
+    breakMinutes: minutes(saved.breakMinutes, 5, 60), weeklyGoalMinutes: minutes(saved.weeklyGoalMinutes, 300, 3000),
+    subjects, entries, sessions, focus };
 }
 
 export function createWorkspace(dependencies: Clock & {
@@ -161,7 +172,9 @@ export function createWorkspace(dependencies: Clock & {
     },
     removeSubject(id: string) {
       update(current => ({ ...current, subjects: current.subjects.filter(item => item.id !== id),
-        entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item) }));
+        entries: current.entries.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
+        sessions: current.sessions.map(item => item.subjectId === id ? { ...item, subjectId: '' } : item),
+        focus: current.focus?.subjectId === id ? { ...current.focus, subjectId: '' } : current.focus }));
     },
     saveEntry(input: { id?: string; kind: EntryKind; title: string; date: string; subjectId: string }) {
       const id = input.id ?? uuid();
@@ -170,7 +183,8 @@ export function createWorkspace(dependencies: Clock & {
         const existing = input.id ? current.entries.find(item => item.id === input.id) : undefined;
         if (input.id && !existing) throw new Error('Este registro foi removido.');
         if (existing && existing.kind !== input.kind) throw new Error('O tipo do registro não pode ser alterado.');
-        const checked = checkEntry({ ...input, done: existing?.done ?? false }, new Set(current.subjects.map(subject => subject.id)));
+        const checked = checkEntry({ ...input, done: existing?.done ?? false, completedAt: existing?.completedAt ?? null,
+          createdAt: existing ? existing.createdAt : dependencies.now() }, new Set(current.subjects.map(subject => subject.id)));
         if (!checked.ok) throw new Error(checked.error);
         entry = { id, ...checked.value };
         const saved = entry;
@@ -180,10 +194,12 @@ export function createWorkspace(dependencies: Clock & {
     },
     removeEntry(id: string) { update(current => ({ ...current, entries: current.entries.filter(item => item.id !== id) })); },
     toggleTask(id: string) {
-      update(current => ({ ...current, entries: current.entries.map(item => item.id === id && item.kind === 'task' ? { ...item, done: !item.done } : item) }));
+      update(current => ({ ...current, entries: current.entries.map(item => item.id === id && item.kind === 'task'
+        ? { ...item, done: !item.done, completedAt: item.done ? null : dependencies.now() } : item) }));
     },
-    savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number }) {
+    savePreferences(input: { name: string; focusMinutes: number; breakMinutes: number; weeklyGoalMinutes?: number }) {
       if (minutes(input.focusMinutes, 0, 120) === 0 || minutes(input.breakMinutes, 0, 60) === 0) throw new Error('Informe durações inteiras dentro dos limites.');
+      if (input.weeklyGoalMinutes !== undefined && minutes(input.weeklyGoalMinutes, 0, 3000) === 0) throw new Error('Informe uma meta semanal entre 1 e 3000 minutos.');
       update(current => ({ ...current, ...input, name: text(input.name, limits.displayName) }));
     },
   };

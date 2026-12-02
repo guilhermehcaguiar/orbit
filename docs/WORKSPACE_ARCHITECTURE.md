@@ -16,6 +16,8 @@ existentes não precisam de migração.
 - `local-day.ts` notifica a virada da meia-noite local e recalcula o próximo
   agendamento ao retornar ao navegador, incluindo mudanças no relógio local.
 - `agenda.ts` responde às perguntas das telas sobre as Entries em um Dia local: lembretes, listas filtradas, atraso, calendário do mês, progresso por disciplina, busca, painel, plano e estatísticas. Os componentes só renderizam.
+- `statistics.ts` mede o estudante em um período (7 dias, 30 dias ou 12 semanas) contra o período anterior: foco por dia ou semana, sequência de dias, meta semanal (de segunda ao Dia local), ritmo por dia da semana e parte do dia, entregas no prazo, preparo para provas e foco por disciplina, mais até cinco insights. `statistics-view.tsx` só desenha: colunas, barras, mapa de calor e tabelas, com dica no foco e na passagem do ponteiro e tabela equivalente.
+- Cada tarefa guarda `completedAt` e `createdAt`; cada sessão de foco guarda a `subjectId` escolhida no Pomodoro. Registros antigos são lidos com esses campos vazios.
 - `store.ts` adapta armazenamento, eventos e relógio do navegador aos módulos,
   expondo hooks com snapshots estáveis e valores iniciais para hidratação.
   Um único listener de armazenamento atende os assinantes do workspace.

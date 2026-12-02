@@ -26,7 +26,16 @@ Registro acadêmico de um **Workspace**, classificado como tarefa, prova ou even
 Ciclo de foco ou pausa com duração definida, que pode ser pausado, retomado ou cancelado.
 
 **StudySession (Sessão de estudo)**:
-Registro de um período de foco concluído do **Pomodoro**. Pausas e períodos cancelados não são sessões de estudo.
+Registro de um período de foco concluído do **Pomodoro**, opcionalmente vinculado a uma **Subject**. Pausas e períodos cancelados não são sessões de estudo.
+
+**Weekly goal (Meta semanal)**:
+Minutos de foco que o estudante pretende somar de segunda a domingo; o progresso conta **StudySessions** desde a segunda-feira do **Local day**.
+
+**Readiness (Preparo)**:
+Avaliação de uma **Exam** nos próximos 30 dias pelo foco na sua **Subject** nas últimas duas semanas e pelas **Tasks** pendentes dela: bem encaminhado, precisa de atenção ou pouco preparo.
+
+**Insight**:
+Observação gerada das estatísticas do estudante, como uma prova próxima com pouco preparo, tarefas atrasadas, variação de foco, sequência de dias ou melhor horário de estudo.
 
 **Local day (Dia local)**:
 Data do estudante no seu fuso horário atual, usada para determinar hoje, prazos e agrupamentos diários.

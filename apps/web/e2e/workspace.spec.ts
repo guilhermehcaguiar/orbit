@@ -92,7 +92,31 @@ test('Pomodoro pausa, retoma e conclui uma vez; pausa e cancelamento não contam
   await page.getByRole('button', { name: 'Cancelar sessão', exact: true }).click();
   await page.clock.fastForward('02:00');
   await page.goto('/statistics');
-  await expect(page.getByText('1 sessão', { exact: true })).toBeVisible();
+  await expect(page.locator('.stat-tile', { hasText: 'Sessões concluídas' }).locator('.stat-value')).toHaveText('1');
+});
+
+test('foco vinculado a uma disciplina alimenta métricas, distribuição, ritmo e insights das estatísticas', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-27T19:00:00-03:00') });
+  await subject(page);
+  await page.goto('/settings');
+  await page.getByLabel('Foco (minutos)', { exact: true }).fill('1');
+  await page.getByLabel('Minutos por semana', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Salvar preferências', exact: true }).click();
+  await page.goto('/pomodoro');
+  await page.getByRole('combobox', { name: 'Disciplina estudada', exact: true }).selectOption({ label: 'Cálculo I' });
+  await page.getByRole('button', { name: 'Iniciar foco', exact: true }).click();
+  await expect(page.locator('.focus-dial-inner p')).toHaveText('Cálculo I');
+  await page.clock.fastForward('01:00');
+  await expect(page.getByText('1 sessões de foco concluídas', { exact: true })).toBeAttached();
+  await expect(page.locator('.focus-session-list')).toContainText('Cálculo I');
+  await page.goto('/statistics');
+  await expect(page.locator('.stat-tile', { hasText: 'Tempo de foco' }).locator('.stat-value')).toHaveText('1 min');
+  await expect(page.locator('.bar-list li', { hasText: 'Cálculo I' })).toContainText('100%');
+  await expect(page.getByText('50% da meta semanal', { exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Sex, noite: 1 min' })).toBeAttached();
+  await page.getByRole('button', { name: '7 dias', exact: true }).click();
+  await page.getByText('Ver dados em tabela', { exact: true }).click();
+  await expect(page.getByRole('row', { name: /sexta-feira, 27 de novembro 1 1/ })).toBeVisible();
 });
 
 test('prazos e calendário atualizam ao virar o dia sem recarregar', async ({ page }) => {

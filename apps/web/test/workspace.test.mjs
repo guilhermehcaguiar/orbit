@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createWorkspace, workspaceKey } from '../src/features/workspace/workspace.ts';
-import { readCalendar, readDashboard, readEntries, readReminders, readStatistics, readStudyPlan, readSubjects } from '../src/features/workspace/agenda.ts';
+import { readCalendar, readDashboard, readEntries, readReminders, readStudyPlan, readSubjects } from '../src/features/workspace/agenda.ts';
 import { readFocus } from '../src/features/workspace/pomodoro.ts';
 import { clock, storage } from './helpers.mjs';
 
@@ -144,7 +144,7 @@ test('focus pause/resume excludes paused time and records one completed session'
   workspace.refresh();
   workspace.pomodoro.pause();
   assert.equal(workspace.read().focus, null);
-  assert.deepEqual(load().read().sessions, [{ seconds: 60, endedAt: time.now() }]);
+  assert.deepEqual(load().read().sessions, [{ seconds: 60, endedAt: time.now(), subjectId: '' }]);
   stop();
   assert.equal(time.pending(), 0);
 });
@@ -173,7 +173,7 @@ test('reopening an expired session settles it once, at its original deadline', (
   const stop = restored.pomodoro.watch();
   restored.refresh();
   workspace.refresh();
-  assert.deepEqual(restored.read().sessions, [{ seconds: 1500, endedAt: deadline }]);
+  assert.deepEqual(restored.read().sessions, [{ seconds: 1500, endedAt: deadline, subjectId: '' }]);
   assert.equal(workspace.read().sessions.length, 1);
   stop();
 });
@@ -202,7 +202,7 @@ test('expired pause/cancel and delayed timer wakeups preserve completed focus', 
     time.jump(120_000);
     workspace.pomodoro[action]();
     assert.equal(workspace.read().focus, null);
-    assert.deepEqual(workspace.read().sessions, [{ seconds: 60, endedAt: deadline }]);
+    assert.deepEqual(workspace.read().sessions, [{ seconds: 60, endedAt: deadline, subjectId: '' }]);
     stop();
   }
 });
@@ -240,11 +240,6 @@ test('workspace reads preserve distinct deadline rules over a local year boundar
   assert.deepEqual(dashboard.week.slice(0, 3).map(day => [day.key, day.count]),
     [['2026-12-31', 0], ['2027-01-01', 1], ['2027-01-02', 1]]);
   assert.deepEqual(readStudyPlan(workspace.read(), today).map(item => item.title), ['Atrasada', 'Prova', 'Sem prazo']);
-  const endedAt = new Date('2026-12-31T23:59:59').valueOf();
-  const statistics = readStatistics({ ...workspace.read(), sessions: [{ endedAt, seconds: 120 }] }, '2027-01-01');
-  assert.equal(statistics.completed, 1);
-  assert.equal(statistics.recent.at(-2).minutes, 2);
-  assert.equal(statistics.recent.at(-1).minutes, 0);
 });
 
 test('focus reading takes status and countdown from the same snapshot', () => {
@@ -262,7 +257,7 @@ test('focus reading takes status and countdown from the same snapshot', () => {
 test('focus reading is the same interface for idle, running and paused, with the injected clock', () => {
   const { workspace, time } = setup();
   workspace.savePreferences({ name: '', focusMinutes: 2, breakMinutes: 1 });
-  assert.deepEqual(workspace.pomodoro.read(), { state: 'idle', mode: 'focus', remaining: 120, progress: 100, countdown: '02:00', status: 'Pronto para começar' });
+  assert.deepEqual(workspace.pomodoro.read(), { state: 'idle', mode: 'focus', subjectId: '', remaining: 120, progress: 100, countdown: '02:00', status: 'Pronto para começar' });
   workspace.pomodoro.start('focus');
   time.jump(30_500);
   const reading = workspace.pomodoro.read();

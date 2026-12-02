@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { Organizer, Subjects } from '@/features/workspace/organizer';
 import { Pomodoro, Settings } from '@/features/workspace/focus';
-import { Statistics, StudyPlan } from '@/features/workspace/summary';
+import { StudyPlan } from '@/features/workspace/summary';
+import { StatisticsPage } from '@/features/workspace/statistics-view';
 import { navigation } from '@/features/workspace/navigation';
 
 export const dynamicParams = false;
@@ -18,7 +19,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     case 'calendar': return <Organizer key="event" kind="event" />;
     case 'pomodoro': return <Pomodoro />;
     case 'ai': return <StudyPlan />;
-    case 'statistics': return <Statistics />;
+    case 'statistics': return <StatisticsPage />;
     case 'settings': return <Settings />;
     default: notFound();
   }

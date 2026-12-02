@@ -141,20 +141,3 @@ export function readStudyPlan({ entries, subjects }: Workspace, today: string) {
   return entries.filter(item => (item.kind === 'exam' && isUpcoming(item, today)) || (item.kind === 'task' && !item.done))
     .sort(byDate).slice(0, 5).map(decorator(subjects, today));
 }
-
-export function readStatistics({ entries, sessions }: Workspace, today: string) {
-  const tasks = entries.filter(item => item.kind === 'task');
-  const completed = tasks.filter(item => item.done).length;
-  const recent = localWeek(today, -6).map(({ key, weekday }) => {
-    const daySessions = sessions.filter(session => localDate(new Date(session.endedAt)) === key);
-    return {
-      date: key, label: weekday,
-      minutes: Math.floor(daySessions.reduce((sum, session) => sum + session.seconds, 0) / 60),
-      count: daySessions.length,
-    };
-  });
-  const minutes = recent.reduce((sum, day) => sum + day.minutes, 0);
-  const count = recent.reduce((sum, day) => sum + day.count, 0);
-  const peak = Math.max(1, ...recent.map(day => day.minutes));
-  return { totalTasks: tasks.length, completed, recent, minutes, count, peak };
-}

@@ -1,10 +1,12 @@
 export interface Focus {
   mode: 'focus' | 'break';
+  /** Subject estudada nesta sessão; vazio quando não vinculada. */
+  subjectId: string;
   seconds: number;
   remaining: number;
   endsAt: number | null;
 }
-export interface StudySession { endedAt: number; seconds: number }
+export interface StudySession { endedAt: number; seconds: number; subjectId: string }
 interface FocusState {
   focus: Focus | null;
   focusMinutes: number;
@@ -25,6 +27,7 @@ function secondsRemaining(focus: Focus, now: number) {
 export interface FocusReading {
   state: 'idle' | 'running' | 'paused';
   mode: Focus['mode'];
+  subjectId: string;
   /** Segundos restantes; parado, a duração de foco configurada. */
   remaining: number;
   /** Percentual restante, de 100 a 0. */
@@ -39,13 +42,13 @@ const statusLabels = { idle: 'Pronto para começar', running: 'Em andamento', pa
 export function readFocus({ focus, focusMinutes }: FocusState, now: number): FocusReading {
   const state = !focus ? 'idle' : focus.endsAt === null ? 'paused' : 'running';
   const remaining = focus ? secondsRemaining(focus, now) : focusMinutes * 60;
-  return { state, mode: focus?.mode ?? 'focus', remaining,
+  return { state, mode: focus?.mode ?? 'focus', subjectId: focus?.subjectId ?? '', remaining,
     progress: focus ? Math.min(100, (remaining / focus.seconds) * 100) : 100,
     countdown: `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`,
     status: statusLabels[state] };
 }
 
-const sameReading = (a: FocusReading, b: FocusReading) => a.state === b.state && a.mode === b.mode && a.remaining === b.remaining && a.progress === b.progress;
+const sameReading = (a: FocusReading, b: FocusReading) => a.state === b.state && a.mode === b.mode && a.subjectId === b.subjectId && a.remaining === b.remaining && a.progress === b.progress;
 
 // Persistence belongs to the workspace; transitions and deadlines belong here.
 export function createPomodoro<State extends FocusState>(dependencies: Clock & {
@@ -72,7 +75,7 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
       const focus = state.focus;
       if (!focus || focus.endsAt === null || focus.endsAt > now()) return state;
       return { ...state, focus: null, sessions: focus.mode === 'focus'
-        ? [...state.sessions, { endedAt: focus.endsAt, seconds: focus.seconds }] : state.sessions };
+        ? [...state.sessions, { endedAt: focus.endsAt, seconds: focus.seconds, subjectId: focus.subjectId }] : state.sessions };
     });
   }
   function refresh() {
@@ -99,11 +102,11 @@ export function createPomodoro<State extends FocusState>(dependencies: Clock & {
         if (!watching && timer !== undefined) { unschedule(timer); timer = undefined; }
       };
     },
-    start(mode: Focus['mode']) {
+    start(mode: Focus['mode'], subjectId = '') {
       change(state => {
         if (state.focus) return state;
         const seconds = (mode === 'focus' ? state.focusMinutes : state.breakMinutes) * 60;
-        return { ...state, focus: { mode, seconds, remaining: seconds, endsAt: now() + seconds * 1000 } };
+        return { ...state, focus: { mode, subjectId: mode === 'focus' ? subjectId : '', seconds, remaining: seconds, endsAt: now() + seconds * 1000 } };
       });
     },
     pause() {

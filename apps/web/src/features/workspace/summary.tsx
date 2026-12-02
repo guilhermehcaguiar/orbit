@@ -1,11 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import type { CSSProperties } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, Timer } from 'lucide-react';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { displayDate, useFocus, useLocalDate, useWorkspace } from './store';
-import { dueLabel, readDashboard, readStatistics, readStudyPlan } from './agenda';
+import { useFocus, useLocalDate, useWorkspace } from './store';
+import { dueLabel, readDashboard, readStudyPlan } from './agenda';
 
 const entryIcons = { task: CheckSquare, exam: ClipboardList, event: CalendarDays };
 
@@ -77,32 +76,5 @@ export function StudyPlan() {
         </li>;
       })}</ol> : <BlankSlate icon={ListTodo} title="Seu plano ainda não tem itens" description="Adicione uma tarefa pendente ou uma prova futura para ver suas prioridades." action={<Link href="/tasks" className="orbit-button orbit-button--secondary">Abrir tarefas</Link>} />}
     </section>
-  </div>;
-}
-
-export function Statistics() {
-  const snapshot = useWorkspace();
-  const today = useLocalDate();
-  const { completed, recent, minutes, count, peak, totalTasks } = readStatistics(snapshot, today);
-
-  return <div className="ws-page">
-    <WorkspaceHeading title="Estatísticas" description="Acompanhe seu ritmo de estudo e o progresso das tarefas." />
-    <div className="stats-layout">
-      <section className="ws-panel stats-focus" aria-labelledby="stats-focus">
-        <div className="ws-section-head"><div><h2 id="stats-focus">Tempo de foco</h2><p>Últimos 7 dias</p></div><Link href="/pomodoro" className="ws-text-link">Abrir Pomodoro <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
-        <div className="stats-total"><strong>{minutes} min</strong><span>{count} {count === 1 ? 'sessão' : 'sessões'}</span></div>
-        {count ? <ol className="stats-chart" aria-label="Minutos de foco por dia">{recent.map(day => <li key={day.date}>
-          <span>{day.minutes}<span className="orbit-sr-only"> minutos em {displayDate(day.date)}</span></span>
-          <div className="stats-bar-track" aria-hidden="true"><i style={{ '--bar-size': `${Math.max(2, 100 * day.minutes / peak)}%` } as CSSProperties} /></div>
-          <span aria-hidden="true">{day.label}</span>
-        </li>)}</ol> : <p className="stats-empty">Conclua uma sessão de Pomodoro para acompanhar seu tempo por dia.</p>}
-      </section>
-      <section className="ws-panel stats-tasks" aria-labelledby="stats-tasks">
-        <div className="ws-section-head"><div><h2 id="stats-tasks">Tarefas concluídas</h2></div><CheckSquare size={20} aria-hidden="true" /></div>
-        <div className="stats-total"><strong>{completed}</strong><span>de {totalTasks}</span></div>
-        {totalTasks > 0 && <progress value={completed} max={totalTasks} aria-label="Progresso de tarefas" />}
-        <Link href="/tasks" className="ws-text-link">Ver tarefas <ArrowUpRight size={15} aria-hidden="true" /></Link>
-      </section>
-    </div>
   </div>;
 }
