@@ -39,7 +39,7 @@ export const workspace = createWorkspace({ ...clock,
 
 /** Separa os registros do navegador por conta. O espaço anterior ao login passa para a primeira conta que entrar. */
 export function setWorkspaceOwner(userId: string) {
-  if (owner === userId) return;
+  if (typeof window === 'undefined' || owner === userId) return;
   owner = userId;
   try {
     const legacy = localStorage.getItem(workspaceKey);
