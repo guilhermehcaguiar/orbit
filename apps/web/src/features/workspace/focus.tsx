@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowUpRight, Coffee, Pause, Play, ShieldCheck, Timer } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '@orbit/design-system';
 import { BlankSlate, WorkspaceHeading } from './presentation';
@@ -15,8 +16,10 @@ export function WorkspaceStorageNotice() {
 export function Pomodoro() {
   const { sessions, subjects, entries, cycle, cyclesBeforeLongBreak } = useWorkspace();
   const focus = useFocus();
-  const [subjectId, setSubjectId] = useState('');
-  const [entryId, setEntryId] = useState('');
+  // O plano de estudos abre o Pomodoro já com a disciplina e a tarefa ou prova do bloco.
+  const params = useSearchParams();
+  const [subjectId, setSubjectId] = useState(() => params.get('subject') ?? '');
+  const [entryId, setEntryId] = useState(() => params.get('entry') ?? '');
   const chosen = subjects.some(subject => subject.id === subjectId) ? subjectId : '';
   const studyable = entries.filter(item => (item.kind === 'task' ? !item.done : item.kind === 'exam') && (!chosen || item.subjectId === chosen));
   const chosenEntry = studyable.find(item => item.id === entryId);

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { Organizer, Subjects } from '@/features/workspace/organizer';
 import { Pomodoro, Settings } from '@/features/workspace/focus';
@@ -17,7 +18,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     case 'tasks': return <Organizer key="task" kind="task" />;
     case 'exams': return <Organizer key="exam" kind="exam" />;
     case 'calendar': return <Organizer key="event" kind="event" />;
-    case 'pomodoro': return <Pomodoro />;
+    case 'pomodoro': return <Suspense><Pomodoro /></Suspense>;
     case 'ai': return <StudyPlan />;
     case 'statistics': return <StatisticsPage />;
     case 'settings': return <Settings />;

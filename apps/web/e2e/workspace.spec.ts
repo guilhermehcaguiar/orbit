@@ -222,3 +222,24 @@ test('aula semanal aparece na grade da semana, avisa conflito e vira a próxima 
   await expect(page.getByText('Próxima aula: Cálculo I', { exact: true })).toBeVisible();
   await expect(page.getByText('Hoje, 10:00–12:00 · B-204', { exact: true })).toBeVisible();
 });
+
+test('plano de estudos distribui blocos para a prova próxima e começa o Pomodoro já vinculado', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-23T07:00:00-03:00') });
+  await subject(page);
+  await page.goto('/exams');
+  await page.getByRole('button', { name: 'Nova prova', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Título', { exact: true }).fill('P1 Cálculo');
+  await dialog.getByLabel('Data da prova', { exact: true }).fill('2026-11-26');
+  await dialog.getByRole('combobox', { name: 'Disciplina', exact: true }).selectOption({ label: 'Cálculo I' });
+  await dialog.getByRole('button', { name: 'Adicionar prova', exact: true }).click();
+  await page.goto('/ai');
+  const today = page.locator('.plan-day', { hasText: 'Hoje' });
+  await expect(today.locator('.plan-blocks li').first()).toContainText('Estudar para P1 Cálculo');
+  await expect(today.locator('.plan-blocks li').first()).toContainText('Prova em 3 dias');
+  await today.getByRole('link', { name: 'Começar', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/pomodoro\?subject=.+&entry=.+/);
+  await expect(page.getByRole('combobox', { name: 'Tarefa ou prova', exact: true })).toHaveValue(/.+/);
+  await page.getByRole('button', { name: 'Iniciar foco', exact: true }).click();
+  await expect(page.locator('.focus-dial-inner p')).toHaveText('P1 Cálculo');
+});

@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen, CalendarDays, CheckSquare, ClipboardList, ListTodo, Play, Plus, School, Timer } from 'lucide-react';
 import { BlankSlate, WorkspaceHeading } from './presentation';
-import { useFocus, useLocalDate, useWorkspace } from './store';
+import { localDate, useFocus, useLocalDate, useWorkspace } from './store';
 import { dueLabel, readDashboard, readNextClass, readStudyPlan } from './agenda';
+import { readPlan } from './planner';
+import { duration, readStatistics } from './statistics';
 
 const entryIcons = { task: CheckSquare, exam: ClipboardList, event: CalendarDays };
 
@@ -61,15 +63,41 @@ export function Dashboard() {
   </div>;
 }
 
+const planIcons = { exam: ClipboardList, task: CheckSquare, review: BookOpen };
+
 export function StudyPlan() {
   const snapshot = useWorkspace();
   const today = useLocalDate();
-  const plan = readStudyPlan(snapshot, today);
+  const preferredPart = readStatistics(snapshot, today, 30)?.rhythm.best?.part ?? null;
+  const plan = today ? readPlan(snapshot, today, new Date(), preferredPart) : null;
+  const priorities = readStudyPlan(snapshot, today);
+  const subjectName = (id: string) => snapshot.subjects.find(subject => subject.id === id)?.name;
+  const doneOn = (date: string) => Math.floor(snapshot.sessions.filter(session => localDate(new Date(session.endedAt)) === date).reduce((sum, session) => sum + session.seconds, 0) / 60);
+  const startHref = (subjectId: string, entryId: string) => `/pomodoro?${new URLSearchParams({ ...(subjectId && { subject: subjectId }), ...(entryId && { entry: entryId }) })}`;
 
   return <div className="ws-page">
-    <WorkspaceHeading title="Plano de estudos" description="Prioridades organizadas pelos prazos das suas tarefas e provas." />
-    <section className="ws-panel plan-panel" aria-label="Prioridades de estudo">
-      {plan.length ? <ol className="plan-list">{plan.map((item, index) => {
+    <WorkspaceHeading title="Plano de estudos" description="Sua semana montada a partir das provas, dos prazos, das aulas e do seu ritmo." action={<Link href="/settings" className="orbit-button orbit-button--secondary">Ajustar meta</Link>} />
+    {!plan ? <section className="ws-panel stats-loading" aria-busy="true" /> : plan.minutes === 0 && !plan.unplanned.length
+      ? <section className="ws-panel plan-panel"><BlankSlate icon={ListTodo} title="Nada para planejar agora" description="Adicione provas, tarefas com prazo ou horários de aula para montar sua semana." action={<Link href="/exams" className="orbit-button orbit-button--secondary">Adicionar prova</Link>} /></section>
+      : <>
+        <p className="plan-summary">{duration(plan.minutes)} planejados nos próximos 7 dias, até {duration(plan.dailyMinutes)} por dia pela sua meta semanal. Os horários evitam suas aulas e compromissos{preferredPart !== null ? ' e começam pela parte do dia em que você mais rende' : ''}.</p>
+        {plan.unplanned.length > 0 && <p className="ws-warning" role="status">Não coube nesta semana: {plan.unplanned.map(item => `${item.title} (${duration(item.minutes)})`).join(', ')}. Aumente a meta semanal para incluir.</p>}
+        <ol className="plan-days">{plan.days.filter(day => day.blocks.length).map(day => <li key={day.date} className="ws-panel plan-day">
+          <div className="ws-section-head"><div><h2>{day.label}</h2><p>{duration(day.blocks.length * snapshot.focusMinutes)} planejados{day.date === today ? ` · ${duration(doneOn(day.date))} de foco hoje` : ''}</p></div></div>
+          <ul className="plan-blocks">{day.blocks.map(block => {
+            const Icon = planIcons[block.kind];
+            return <li key={block.id}>
+              <time>{block.start}<small>{block.end}</small></time>
+              <span className="entry-icon" data-kind={block.kind === 'review' ? 'subject' : block.kind}><Icon size={18} aria-hidden="true" /></span>
+              <div className="entry-copy"><strong>{block.title}</strong><p>{[subjectName(block.subjectId), block.reason].filter(Boolean).join(' · ')}</p></div>
+              <Link className="orbit-button orbit-button--secondary plan-start" href={startHref(block.subjectId, block.entryId)}><Play size={15} aria-hidden="true" />Começar</Link>
+            </li>;
+          })}</ul>
+        </li>)}</ol>
+      </>}
+    {priorities.length > 0 && <section className="ws-panel plan-panel" aria-labelledby="plan-priorities">
+      <div className="ws-section-head"><div><h2 id="plan-priorities">Prioridades por prazo</h2></div></div>
+      <ol className="plan-list">{priorities.map((item, index) => {
         const Icon = entryIcons[item.kind];
         return <li key={item.id} className="plan-step">
           <span className="plan-step-number" aria-hidden="true">{index + 1}</span>
@@ -80,7 +108,7 @@ export function StudyPlan() {
             <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </li>;
-      })}</ol> : <BlankSlate icon={ListTodo} title="Seu plano ainda não tem itens" description="Adicione uma tarefa pendente ou uma prova futura para ver suas prioridades." action={<Link href="/tasks" className="orbit-button orbit-button--secondary">Abrir tarefas</Link>} />}
-    </section>
+      })}</ol>
+    </section>}
   </div>;
 }

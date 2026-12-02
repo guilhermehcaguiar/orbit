@@ -305,3 +305,12 @@
 .home-next-class { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px clamp(14px, 2vw, 22px); }
 .home-next-class strong { font: 650 1rem var(--orbit-font-display); }
 .home-next-class span { color: var(--orbit-muted); font-size: .8125rem; }
+.plan-summary { margin-bottom: 12px; color: var(--orbit-muted); font-size: .875rem; }
+.plan-days { list-style: none; margin: 12px 0 16px; padding: 0; display: grid; gap: 12px; }
+.plan-blocks { list-style: none; margin: 0; padding: 0 clamp(14px, 2vw, 22px) 16px; display: grid; gap: 8px; }
+.plan-blocks li { display: grid; grid-template-columns: 3.4rem auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--orbit-border); border-radius: 12px; }
+.plan-blocks time { display: grid; font: 650 .9rem var(--orbit-font-display); font-variant-numeric: tabular-nums; }
+.plan-blocks time small { color: var(--orbit-muted); font: 500 .6875rem var(--orbit-font-body); }
+.plan-blocks .entry-copy p { color: var(--orbit-muted); font-size: .75rem; }
+.plan-start { min-height: 38px; gap: 6px; }
+@media (max-width: 560px) { .plan-blocks li { grid-template-columns: 3rem 1fr; } .plan-blocks .entry-icon { display: none; } .plan-start { grid-column: 1 / -1; justify-content: center; } }
