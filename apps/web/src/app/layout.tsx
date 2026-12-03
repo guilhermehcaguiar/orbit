@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" data-theme="dark" data-scroll-behavior="smooth" className={`${inter.variable} ${sora.variable}`}>
-      <body>{accountEnabled() ? <ClerkProvider localization={ptBR} signInUrl="/login" signUpUrl="/cadastro" signInFallbackRedirectUrl="/app" signUpFallbackRedirectUrl="/app">{children}</ClerkProvider> : children}</body>
+      <body>{accountEnabled() ? <ClerkProvider localization={ptBR} appearance={{ options: { unsafe_disableDevelopmentModeWarnings: true } }} signInUrl="/login" signUpUrl="/cadastro" signInFallbackRedirectUrl="/app" signUpFallbackRedirectUrl="/app">{children}</ClerkProvider> : children}</body>
     </html>
   );
 }
